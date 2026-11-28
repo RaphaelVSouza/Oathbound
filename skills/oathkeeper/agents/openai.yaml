@@ -1,0 +1,5 @@
+interface:
+  display_name: Oathkeeper orchestrator
+  short_description: Adopt the Oathkeeper orchestration workflow in the current session
+policy:
+  allow_implicit_invocation: false

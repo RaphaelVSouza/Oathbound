@@ -40,6 +40,8 @@ If you already use the marketplace, update it and reload the plugin through the 
 
 To start an Oathbound session in Claude, use `claude --agent oathbound:oathkeeper`. In agy, use `agy agents` to check available agents and select `oathkeeper` with `agy --agent oathkeeper`.
 
+In sessions that cannot switch the main agent (or started with the default agent), explicitly invoke the [`oathkeeper`](skills/oathkeeper/SKILL.md) skill to adopt the Oathkeeper orchestration workflow for the current session across Claude Code, Antigravity, and Codex CLI. It is user-invoked only (`disable-model-invocation: true` / `allow_implicit_invocation: false`).
+
 Explicitly invoke the `setup-alias` skill to add the current CLI's Oathkeeper shortcut to your interactive shell. It configures `claude:oathkeeper`, `agy:oathkeeper`, or `codex:oathkeeper` according to the runner. Shells that reject colons use a hyphen.
 
 Ask to commit your changes, for example “commit this”, to trigger [`git-commiter`](skills/git-commiter/SKILL.md). It checks the active worktree and branch before staging, then reviews, validates, and commits the requested changes. If you also request a push, it resolves the destination first.

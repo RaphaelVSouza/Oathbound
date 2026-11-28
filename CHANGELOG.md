@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.84] - 2026-11-28
+
+- Adds a user-invoked `oathkeeper` orchestration skill (`skills/oathkeeper/`) adapted for Claude Code, Antigravity, and Codex CLI (`SKILL.claude.md`, `SKILL.agy.md`, `SKILL.codex.md`, portable `SKILL.md`, and `agents/openai.yaml`) so sessions that cannot switch the main agent or profile can adopt the Oathkeeper workflow on explicit user invocation only.
+
 ## [0.50.0-alpha.83] - 2026-11-28
 
 - Restores discovery of the optional Oathbound footer in the installed Codex plugin. The built-in footer remains the default.

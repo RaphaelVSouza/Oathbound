@@ -143,13 +143,16 @@ test('generates isolated plugins with agents and portable hooks without overwrit
   for (const runner of ['claude', 'agy']) {
     const out = buildPlugin(runner, path.join(tmp, runner));
     assert.equal(fs.readdirSync(path.join(out, 'agents')).length, 8);
-    assert.equal(fs.readdirSync(path.join(out, 'skills')).length, runner === 'agy' ? 15 : 14);
+    assert.equal(fs.readdirSync(path.join(out, 'skills')).length, runner === 'agy' ? 16 : 15);
     const commitSkill = fs.readFileSync(path.join(out, 'skills/git-commiter/SKILL.md'), 'utf8');
     assert.match(commitSkill, /^description: .*when the user asks to commit changes/m);
     assert.doesNotMatch(commitSkill, /^disable-model-invocation:\s*true\s*$/m);
     const aliasSkill = fs.readFileSync(path.join(out, 'skills/setup-alias/SKILL.md'), 'utf8');
     assert.match(aliasSkill, /^disable-model-invocation: true\r?$/m);
     assert.ok(aliasSkill.includes(runner === 'agy' ? 'agy --agent oathkeeper' : 'claude --agent oathbound:oathkeeper'));
+    const oathkeeperSkill = fs.readFileSync(path.join(out, 'skills/oathkeeper/SKILL.md'), 'utf8');
+    assert.match(oathkeeperSkill, /^disable-model-invocation: true\r?$/m);
+    assert.ok(oathkeeperSkill.includes(runner === 'agy' ? 'invoke_subagent' : 'oathbound:scout'));
     assert.equal(fs.existsSync(path.join(out, 'skills/agents-md-builder/SKILL.md')), runner === 'agy');
     assert.deepEqual(
       fs.readFileSync(path.join(out, 'skills/create-adr/SKILL.md')),
@@ -234,6 +237,7 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
     'grill-me',
     'incident-postmortem',
     'migration',
+    'oathkeeper',
     'refactor-safely',
     'setup-alias',
     'surgical-patch',
@@ -241,6 +245,8 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
   ]);
   assert.match(fs.readFileSync(path.join(skills, 'setup-alias/SKILL.md'), 'utf8'), /codex --profile oathkeeper/);
   assert.match(fs.readFileSync(path.join(skills, 'setup-alias/agents/openai.yaml'), 'utf8'), /allow_implicit_invocation: false/);
+  assert.match(fs.readFileSync(path.join(skills, 'oathkeeper/SKILL.md'), 'utf8'), /collaboration\.spawn_agent/);
+  assert.match(fs.readFileSync(path.join(skills, 'oathkeeper/agents/openai.yaml'), 'utf8'), /allow_implicit_invocation: false/);
   assert.match(fs.readFileSync(path.join(skills, 'git-commiter/agents/openai.yaml'), 'utf8'), /allow_implicit_invocation: true/);
   assert.deepEqual(fs.readFileSync(path.join(out, 'setup/oathkeeper.config.toml')),
     fs.readFileSync(path.join(ROOT, 'codex/oathkeeper.config.toml')));
@@ -361,10 +367,16 @@ test('buildPlugin resolves SKILL.<runner>.md to SKILL.md without leaking overrid
   const cases = [
     { runner: 'claude', relSkill: 'skills/grill-me/SKILL.md', expected: 'skills/grill-me/SKILL.claude.md', dir: 'skills/grill-me', entries: ['SKILL.md'] },
     { runner: 'agy', relSkill: 'skills/grill-me/SKILL.md', expected: 'skills/grill-me/SKILL.agy.md', dir: 'skills/grill-me', entries: ['SKILL.md'] },
-    { runner: 'codex', relSkill: 'plugins/oathbound/skills/grill-me/SKILL.md', expected: 'skills/grill-me/SKILL.codex.md', dir: 'plugins/oathbound/skills/grill-me', entries: ['agents', 'SKILL.md'] }
+    { runner: 'codex', relSkill: 'plugins/oathbound/skills/grill-me/SKILL.md', expected: 'skills/grill-me/SKILL.codex.md', dir: 'plugins/oathbound/skills/grill-me', entries: ['agents', 'SKILL.md'] },
+    { runner: 'claude', relSkill: 'skills/oathkeeper/SKILL.md', expected: 'skills/oathkeeper/SKILL.claude.md', dir: 'skills/oathkeeper', entries: ['SKILL.md'] },
+    { runner: 'agy', relSkill: 'skills/oathkeeper/SKILL.md', expected: 'skills/oathkeeper/SKILL.agy.md', dir: 'skills/oathkeeper', entries: ['SKILL.md'] },
+    { runner: 'codex', relSkill: 'plugins/oathbound/skills/oathkeeper/SKILL.md', expected: 'skills/oathkeeper/SKILL.codex.md', dir: 'plugins/oathbound/skills/oathkeeper', entries: ['agents', 'SKILL.md'] }
   ];
+  const built = Object.fromEntries(
+    ['claude', 'agy', 'codex'].map(runner => [runner, buildPlugin(runner, path.join(tmp, runner))])
+  );
   for (const c of cases) {
-    const out = buildPlugin(c.runner, path.join(tmp, c.runner));
+    const out = built[c.runner];
     assert.deepEqual(
       fs.readFileSync(path.join(out, c.relSkill)),
       fs.readFileSync(path.join(ROOT, c.expected))

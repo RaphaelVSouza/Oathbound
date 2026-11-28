@@ -290,7 +290,7 @@ test('receipt renderer replaces stale rules across runners and is idempotent', t
     receiptGate: contract.receiptGate + ' Verify the revision.',
   };
   const changes = renderReceiptContracts(root, rules);
-  assert.equal(changes.length, 24);
+  assert.equal(changes.length, 28);
 
   const fixture = path.join(root, '.scratch', 'receipt-contract-' + randomUUID());
   fs.mkdirSync(fixture, { recursive: true });
@@ -307,4 +307,42 @@ test('receipt renderer replaces stale rules across runners and is idempotent', t
     fs.writeFileSync(destination, output);
   }
   assert.deepEqual(renderReceiptContracts(fixture, rules), []);
+});
+
+test('oathkeeper skill mirrors orchestrator contracts and stays user-invoked only', () => {
+  const skillVariants = {
+    portable: read('skills/oathkeeper/SKILL.md'),
+    claude: read('skills/oathkeeper/SKILL.claude.md'),
+    agy: read('skills/oathkeeper/SKILL.agy.md'),
+    codex: read('skills/oathkeeper/SKILL.codex.md'),
+  };
+  for (const [variant, content] of Object.entries(skillVariants)) {
+    assert.match(content, /^name: oathkeeper$/m, variant);
+    assert.match(content, /Explicit user invocation only\./, variant);
+    assert.match(content, /Proceed only when the user explicitly invokes this skill\./, variant);
+    if (variant !== 'codex') {
+      assert.match(content, /^disable-model-invocation: true$/m, variant);
+    }
+    for (const heading of ['### Adaptive selection', '### Reading requests', '### Limits and handoffs']) {
+      assert.equal(section(content, heading), section(profiles.codex, heading), `${variant} ${heading}`);
+    }
+    const reportHeading = variant === 'codex' ? '### Final report' : '## 7. Final report';
+    assert.equal(
+      section(content, reportHeading).match(/```\n([\s\S]*?)\n```/)[1],
+      section(profiles.codex, '### Final report').match(/```\n([\s\S]*?)\n```/)[1],
+      `${variant} final report`
+    );
+    assert.ok(content.includes('Before relying on any receipt, read STATUS, CONFIDENCE, COVERAGE (when present) and GAPS.'), `${variant} receipt gate`);
+    assert.ok(content.includes('A finding tagged [handoff:sentinel] in an assayer receipt triggers sentinel'), `${variant} handoff trigger`);
+    for (const role of roles) assert.match(content, new RegExp(`\\b${role}\\b`), `${variant} ${role}`);
+  }
+  for (const runner of ['claude', 'agy', 'codex']) {
+    assert.equal(
+      section(skillVariants[runner], '### Provider selection'),
+      section(profiles[runner], '### Provider selection'),
+      `${runner} provider selection`
+    );
+  }
+  const openaiYaml = read('skills/oathkeeper/agents/openai.yaml');
+  assert.match(openaiYaml, /allow_implicit_invocation: false/);
 });

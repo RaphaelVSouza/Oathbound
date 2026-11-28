@@ -9,6 +9,12 @@ const runners = [
   { directory: 'agy/config/agents', extension: '.md', profile: 'agy/config/agents/oathkeeper.md', bullet: '- ', trigger: 'Section 3' },
   { directory: 'codex/agents', extension: '.toml', profile: 'codex/oathkeeper.config.toml', bullet: '', trigger: 'security' },
 ];
+const skillProfiles = [
+  { profile: 'skills/oathkeeper/SKILL.md', bullet: '- ', trigger: 'Section 3' },
+  { profile: 'skills/oathkeeper/SKILL.claude.md', bullet: '- ', trigger: 'Section 3' },
+  { profile: 'skills/oathkeeper/SKILL.agy.md', bullet: '- ', trigger: 'Section 3' },
+  { profile: 'skills/oathkeeper/SKILL.codex.md', bullet: '', trigger: 'security' },
+];
 const roles = ['assayer', 'breaker', 'scholar', 'scout', 'scribe', 'sentinel', 'smith'];
 
 function replaceLine(source, prefix, replacement, file) {
@@ -63,6 +69,12 @@ function renderReceiptContracts(root, rules = contract) {
       ];
       render(`${directory}/${role}${extension}`, lines, role);
     }
+    render(profile, [
+      [bullet + 'Before relying on any receipt, ', bullet + rules.receiptGate],
+      [bullet + 'A finding tagged [handoff:sentinel] ', bullet + rules.handoff.replace('{trigger}', trigger)],
+    ]);
+  }
+  for (const { profile, bullet, trigger } of skillProfiles) {
     render(profile, [
       [bullet + 'Before relying on any receipt, ', bullet + rules.receiptGate],
       [bullet + 'A finding tagged [handoff:sentinel] ', bullet + rules.handoff.replace('{trigger}', trigger)],
