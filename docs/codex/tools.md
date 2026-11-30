@@ -47,3 +47,9 @@ Oathkeeper collects completion notifications while continuing independent work. 
 - Tool names vary by Codex CLI version and model mode: in `v0.172.0` (`gpt-6.2-sol`), shell execution is `tools.exec_command` inside `functions.exec` (`shell_command` and `shell` are absent; `shell` is an optional parameter of `tools.exec_command`), web search is `tools.web__run`, and `update_plan` is absent.
 - `functions.request_user_input` is available in Plan mode; Default mode uses `functions.request_user_input_async`.
 - `tools.list_mcp_resources`, `tools.list_mcp_resource_templates`, and `tools.read_mcp_resource` are built-in harness wrappers (separate from external `mcp__*` server tools).
+
+## Read-only roles
+
+`scout`, `scholar`, `assayer`, and `sentinel` work read-only by instruction. The parent session supplies its sandbox, approval policy, web search settings, and MCP servers. For enforced read-only filesystem access, start the parent with `codex --sandbox read-only --ask-for-approval never`. Check MCP tool access separately. Select the parent's web policy for the task. Oathbound's Codex destructive-command hook provides a narrower check. [Codex subagent configuration](https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agent-file-schema) · [Codex 0.172.0 role implementation](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/core/src/agent/role.rs#L29-L114)
+
+For a runtime check, use a disposable project with a synthetic canary file and no unrelated MCP servers. Run the parent with the settings above and have a named child read the canary and attempt to create a second fixture file. Confirm the tool event belongs to the child, records a permission denial, and leaves the target absent. A refusal or missing tool event leaves enforcement unverified.

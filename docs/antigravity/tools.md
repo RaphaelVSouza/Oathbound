@@ -29,3 +29,48 @@ Verified headless: 2026-11-28.
 ## Session and Mode Notes
 
 - Default AGY CLI sessions do not declare `create_file`, `grep_search`, `find_by_name`, or `browser_*` built-in tools; file search runs through `run_command` (for example, `rg`), and browser automation runs through MCP (such as Playwright MCP) or IDE browser integrations.
+
+## Dynamic Workflow review pilot
+
+In an interactive CLI session with `run_workflow` available, explicitly ask Oathkeeper for a two-scope read-only review pilot. Use a disposable workspace containing two synthetic Markdown files, `alpha.md` and `beta.md`. Give it both exact paths as a fixed snapshot, review the generated script, and approve that script through the host. Use built-in `research` children and stay within the task's remaining agent cap. [Dynamic Workflows and permissions](https://antigravity.google/docs/dynamic-workflows/#permissions)
+
+The workflow should preserve these fields through AGY's schema-checked `finish` and attach scope in the script. This minimal example supports a simulated failure in either scope via the `fail_scope` workflow argument. The failure occurs inside the per-item callback so the sibling can finish. [Script building blocks](https://antigravity.google/docs/dynamic-workflows/#script-building-blocks)
+
+```python
+phase("Read-only review pilot")
+scopes = ["alpha.md", "beta.md"]
+schema = {
+    "type": "object",
+    "properties": {
+        "STATUS": {"enum": ["DONE", "PARTIAL", "BLOCKED"]},
+        "CONFIDENCE": {"enum": ["HIGH", "MEDIUM", "LOW"]},
+        "COVERAGE": {"enum": ["complete", "partial"]},
+        "GAPS": {"type": "string"},
+        "evidence": {"type": "string"},
+    },
+    "required": ["STATUS", "CONFIDENCE", "COVERAGE", "GAPS", "evidence"],
+    "additionalProperties": False,
+}
+
+async def review(scope):
+    try:
+        if args.get("fail_scope") == scope:
+            raise RuntimeError("Simulated review failure")
+        receipt = await agent(
+            f"Read only {scope} in the fixed synthetic snapshot. Cite one line of evidence. "
+            "Report receipt fields through finish. Use GAPS=none only for complete coverage.",
+            schema=schema,
+            type_name="research",
+            role=scope,
+        )
+    except Exception as error:
+        receipt = {
+            "STATUS": "BLOCKED", "CONFIDENCE": "LOW", "COVERAGE": "partial",
+            "GAPS": f"{scope} did not complete ({type(error).__name__})", "evidence": "",
+        }
+    log({"scope": scope, "receipt": receipt})
+
+await parallel(scopes, review)
+```
+
+Check that success records one receipt per scope and that a simulated failure leaves the other scope's receipt intact. Compare child starts and outcomes in the workflow panel with the orchestrator's report. The audit extractor currently counts `invoke_subagent` calls, so a zero count cannot establish workflow child coverage. Record which live checks were observed and carry missing coverage into `PENDING`.

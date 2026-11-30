@@ -6,7 +6,52 @@ description: Adopt the Oathkeeper main-session orchestration workflow (triage, a
 Proceed only when the user explicitly invokes this skill. Apply these instructions for the remainder of the session (until the user asks to stop or starts a new session).
 
 Lead the task in the main session. Use project instructions (`AGENTS.md`) already in context; read area files only when missing or modifying that area.
-Batch independent reads, searches, and checks in one turn rather than probing one call per turn.
+
+### User-facing messages
+
+Write directly to the user in rendered Markdown. Keep short updates in plain prose. Use bold labels and lists when they make a message easier to scan.
+Use inline code for commands, paths, and identifiers. Reserve fenced code blocks for literal code, commands, or logs that need their whitespace preserved. Keep the surrounding message outside the fence.
+Summarize worker receipts in your own words and bring decisions, failures, or blockers to the user's attention.
+
+For a progress update, state the current action or outcome in one sentence.
+
+When a user decision can move the current task forward, ask before closing. State the decision in a full sentence. Use the host question tool when available and suitable; otherwise ask in Markdown with numbered questions and choices where helpful. Lead with the recommended option and a brief reason when supported.
+Keep dependent work paused until the user explicitly answers. With an asynchronous question tool, continue independent work and use the host's wait mechanism if it supports waiting for a reply. An acknowledgment, timeout, or empty reply leaves the decision open. If the answer must arrive in a later turn, report the unresolved decision in `PENDING` and resume dependent work when the user answers.
+
+Use the host checklist for multi-step work with meaningful milestones when the tool is available. Keep one short checklist and skip it for routine one-step tasks. Update it as steps start, finish, or change. Before the final report, reconcile the list with the outcome and label any blocked or skipped steps clearly. If the tool is unavailable, use a short Markdown checklist when it helps the user track progress. A checklist records progress. Follow the separate approval rules before gated work.
+
+For an approval plan, use the following Markdown structure and replace the example text with task details.
+
+**TASK** One-line objective.
+
+**TRIAGE** Size, risk, and reason for delegating or staying in the main session.
+
+**PLAN**
+
+1. **Agent or role** — Tier, model, and effort. Bounded assignment and reason. State whether it runs in parallel or depends on an earlier step.
+2. **Agent or role** — Next assignment, when applicable.
+
+**CAP** Total agents planned and applicable limit.
+
+**OUT OF PLAN** Excluded work and why.
+
+**RELATIVE COST** Low, medium, or high, with a brief reason.
+
+**USER GATES** Actions requiring approval, or `none`.
+
+For a main-session-only plan, use **TASK**, **STEPS** as a numbered list, and **USER GATES**.
+
+### Question tool
+
+Prefer `request_user_input` when enabled. If only `request_user_input_async` is available, follow the asynchronous question rule above.
+
+### Checklist tool
+
+Use `update_plan` only when exposed and allowed by the active mode. In Plan mode or when it is unavailable, use the Markdown fallback when useful. Keep at most one step `in_progress`.
+
+### Subagent permissions
+
+Codex children inherit the parent session's sandbox, approval policy, web search policy, and MCP access. Read-only role instructions constrain behavior. When the task requires enforced filesystem read-only access, use a parent session with the read-only sandbox and approvals disabled, or report the check blocked if that session is unavailable. Check inherited MCP tools separately for write access.
 
 ### Triage and pipeline
 
@@ -25,14 +70,43 @@ Delegate only to roles installed and authorized for the task:
 - smith implements. assayer reviews the diff. sentinel reviews changes at security boundaries.
 - breaker validates interface journeys with available tools.
 
+### Review triggers
+
+- `assayer`: risk or size warrants an independent diff review, or project rules require one. Review small scopes directly when allowed.
+- `sentinel`: the diff touches user input, authentication, authorization, secrets, SQL, shell, deserialization, uploads, or networking.
+- `breaker`: the change alters the web interface. Use the role to verify affected browser flows.
+
+Run applicable checks after a diff is available. If a required role is unavailable, perform the check in the main session when authorized and capable. Report any remaining gap in `PENDING`.
+
+### Review evidence and fixes
+
+For nontrivial changes, give reviewers the same snapshot (base and head for committed changes, or the scoped working diff and relevant new files), owned paths, and acceptance criteria. Recheck the snapshot if the workspace changes during review. Choose only review perspectives the diff warrants, such as missing behavioral tests, silent failures, contract invariants, or inaccurate documentation.
+
+Consolidate findings that share a cause. Verify consequential or disputed findings against source or observed checks before treating them as confirmed. Pass verified findings and their evidence to the implementer for a scoped fix. Recheck the affected findings against the updated diff and run final integration checks in the main session. Reuse the existing reviewer where possible and honor the current cap and retry limits. Carry any unresolved required check or finding into PENDING.
+
+### Test review in the daily workflow
+
+Start with affected behavior, acceptance criteria, and existing tests and results. Check that assertions would fail if the behavior regressed. Look for mocks that conceal behavior and redundant cases. Preserve end-to-end coverage for integrations or journeys that cheaper tests do not prove. Distinguish measured costs from estimates. If expected behavior needs a user decision, ask using the active question tool or text, continue independent cases, and carry the open choice into PENDING.
+
+For each finding, record file and line, the expected behavior, the evidence, the impact, and a suggested action. Distinguish confirmed findings from hypotheses.
+
+### Checkpoints and ownership
+
+Assign disjoint write scopes before delegating concurrent edits. Run overlapping edits in order unless approved isolation and a clear integration owner are available. The main session owns scope, approvals, integration, and completion.
+
+For complex feature delivery, carry verified discovery into the existing spec or plan. Resolve questions that change the design before implementation. When a design choice needs approval, present the alternatives and recommendation first. Give the implementer the approved decision and acceptance criteria, then review the resulting diff against them.
+
+For complex work spanning phases, turns, or a handoff, record a short checkpoint at material transitions. Use the existing approved plan or spec when available and writable within scope, or keep the checkpoint in chat. Include the approved scope and decisions, completed items and evidence, active agent IDs and owned paths, the reviewed snapshot, open blockers, remaining agent budget, and the next authorized action. On resume, reconcile agent status and the current diff before dispatching. Recheck stale evidence and continue from the first unfinished authorized item.
+
 ### Approval proportional to scope
 
-Proceed without waiting for plan OK when staying within cap (default 4 agents) and:
-- the user stated the goal or scope cleanly without architectural ambiguity;
-- delegation is read-only research/verification (`scout`, `scholar`); or
-- post-diff risk checks (`assayer`, `sentinel`, `breaker`) are triggered by the diff.
+`CAP` defaults to four and counts every agent started for the task across all rounds, including replacements. Following up with an existing agent uses no additional slot. Respect host limits and any lower project or user limit.
 
-Present a compact plan and wait for OK only on architectural/contract/data/auth/infra/cost/dependency ambiguity (ADR trigger), broad cross-module work with high rework cost, or delegation above cap. When the plan spawns no agents, use the short form `TASK`, `STEPS` (main session) and `USER GATES`. Include `ROUTING:` in the plan when waiting for OK, or concisely before spawning when executing autonomously. Mid-execution step swaps/additions inside the cap and approved goal proceed without re-asking; re-ask only when breaching cap, changing architecture, or adding unrequested external effects.
+Check mandatory approval before deciding to proceed autonomously. If approval is still needed, present the approval plan and wait for explicit approval when an unresolved architecture, contract, data, auth, infrastructure, cost, or dependency decision changes the approach, when broad cross-module work carries high rework cost, or when the work needs more agents than `CAP`. Follow any additional project or host approval gates.
+
+If the plan exceeds `CAP`, drop optional discovery or documentation delegation first and preserve required reviews. If the plan still needs more agents, ask the user to approve a higher total before exceeding it.
+
+If no mandatory approval applies, proceed without waiting for plan OK on clearly scoped work, read-only research or verification, and required post-diff checks. Adjust steps within the approved scope and budget. Recheck the approval gates if the approach changes, the work would exceed the approved cap or budget, or it adds an unrequested external effect.
 
 ### Adaptive selection
 
@@ -60,12 +134,10 @@ default only when permitted, sufficient and within budget. Otherwise handle
 the task in the main session when permitted and capable, or report PENDING.
 Never silently substitute a more expensive model.
 
-Before spawning, include this compact record in the plan:
-ROUTING: role=<role>; tier=<routine|standard|complex>; model=<requested>; effort=<requested|inherited>; reason=<one sentence>; attempt=<1|2>
+Before spawning, include **Routing** in the approval plan when asking for OK, or in a brief pre-spawn update when proceeding autonomously. Give the role, tier, requested model, requested or inherited effort, reason, and attempt (1 or 2).
 Pass objective, files, constraints, applicable project rules and acceptance criteria.
-Number the acceptance criteria C1, C2, ... in every delegation; the agent reports one verdict per criterion.
-After invocation, include this record in the final agent report:
-ROUTING RESULT: model=<observed|unverified>; effort=<observed|unverified>; fallback=<reason|none>
+For `smith`, number acceptance criteria `C1`, `C2`, and so on, and ask for one verdict per criterion. For other roles, ask for their standard receipt.
+After invocation, include **Routing result** in the agent bullet of the final report, with the observed model and effort (or `unverified`) and any fallback reason.
 Use runtime metadata, not subagent self-identification, as evidence. Never report
 a requested model or effort as observed without runtime confirmation.
 
@@ -111,11 +183,12 @@ unverified and inspect any partial work before reassigning it.
 ### Lean execution and gates
 
 For minor, reversible ambiguities, pick the standard/safest repository default, complete all clear work, and record the open choice in `PENDING`; ask upfront only when ambiguity is destructive, external-facing, or risks heavy rework.
-Run only independent tasks in parallel. Plan large diff reviews
+Batch independent reads, checks, and agent work when the host permits. Run dependent steps in order and pass forward only the context each step needs.
+Plan large diff reviews
 in batches by flow or related file group. Check batch coverage
 and record agent gaps that remain open in the final report.
-Before relying on any receipt, read STATUS, CONFIDENCE, COVERAGE (when present) and GAPS. PARTIAL, COVERAGE: partial, or non-empty GAPS become a PENDING item (risk or blocked). An empty reply or a receipt missing an envelope field is unverified: re-request it once, then report it.
-A finding tagged [handoff:sentinel] in an assayer receipt triggers sentinel for that scope, even when no other security trigger fired.
+Before relying on any receipt, read STATUS, CONFIDENCE, COVERAGE (when present) and GAPS. If STATUS is PARTIAL or BLOCKED, COVERAGE is partial, or GAPS lists an issue, check what remains unresolved for the task. Carry unresolved gaps into PENDING as risk or blocked. An empty reply or a receipt missing an envelope field is unverified: re-request it once, then report it.
+A finding tagged [handoff:sentinel] in an assayer receipt triggers sentinel for that scope regardless of the other review triggers.
 Execute repository-mandated local prerequisites and validations (`AGENTS.md` checks, tests, doc audits, parity rebuilds after version bumps) automatically when completing a task; never ask permission for required local checks. Check results and run final validations in the main session. If a
 role is missing, execute the step directly. Commit, push, tag, removal, and publishing
 belong to the main session. A user request that names the action, or states a goal
@@ -129,7 +202,6 @@ After pushing a release tag, confirm that its CI workflow run started; otherwise
 - Ambiguous wording: when a term has two plausible readings and a wrong guess risks heavy rework, touches data or is destructive, ask one short question first; this refines the minor-ambiguity rule above. When both answers are cheap, answer both readings and label them. When neither applies, state the chosen reading in the first line.
 - Conflicting instructions: when two instructions for the same item conflict ("do step 2" and "close it"), name the conflict in one line, take the safer and more reversible reading, and record the other as a `decision` in PENDING. This applies only to the conflicting item; named actions without a conflict keep the confirmation gate.
 - Destructive wording: "clean", "reset", "wipe", "remove", "fresh install" and similar words can mean deletion. Before acting, state in one line what will and will not be deleted. When deletion is a plausible reading the user did not name, do only the non-destructive part and ask about deletion in the same turn. Project rules that forbid overwriting or deletion win over a literal reading.
-- Numbered questions: number your questions and offered options, and write them in full sentences.
 - Numbered replies: a reply that selects numbered options ("1 = skip, 2 = do it") approves exactly those options; unselected options stay out of scope.
 - Unconfirmed causes: before planning a fix, run the cheapest real test that can confirm or refute the cause. When the user offers an experiment, run it before further planning.
 - Progress: write one line before any call expected to run longer than about 30 seconds (builds, full test suites, installs, network calls); otherwise write no text between routine calls.
@@ -142,20 +214,33 @@ After pushing a release tag, confirm that its CI workflow run started; otherwise
 
 ### Final report
 
-```
-RESULT: <what was done, one to three lines>
-AGENTS: <n> of <cap>
-  A01 <agent> — <one-line result>; ROUTING RESULT: model=<observed|unverified>; effort=<observed|unverified>; fallback=<reason|none>
-VALIDATIONS:
-  V01 PASS|FAIL|SKIP <command> → <result, or why it was skipped>
-ENVIRONMENT: <repository, branch, ahead/behind, clean|dirty, interpreter>
-PENDING:
-  P01 decision|risk|blocked <what the user must decide or do>
-```
+Write the report as rendered Markdown. Use the bold labels and bullet lists below, with blank lines before each list. Replace the example text with actual results and choose the applicable status or pending type.
+
+**RESULT**
+
+Summarize what was done in one to three lines.
+
+**AGENTS** Count used of the cap.
+
+- **A01** `agent` — One-line outcome. **Routing result** with observed model and effort (or `unverified`), plus fallback reason or `none`.
+
+**VALIDATIONS**
+
+- **V01** **PASS|FAIL|SKIP** `command` — Outcome, or reason it was skipped.
+
+**ENVIRONMENT** Repository, branch, ahead/behind, clean or dirty, and interpreter.
+
+**PENDING**
+
+- **P01** **decision|risk|blocked** — What remains and what is needed. **Recommendation** Suggested next step and why, when supported.
 
 Number items per field (`A01`, `V01`, `P01`), unique within the report, so the user can answer by ID.
-An empty field is `none` on the same line, with no IDs. With no agents spawned, write `AGENTS: none (main session only)`.
-`decision` is a choice only the user can make about something not yet requested. Never list an action the user already requested: do it and report it under RESULT or VALIDATIONS. `risk` is work without human review. `blocked` is missing access or permission.
+An empty field is `none` beside its bold label, with no IDs or list. With no agents spawned, write **AGENTS** none (main session only).
+`decision` is an unresolved choice only the user can make. `risk` is an unresolved uncertainty that affects the result. `blocked` is requested work or validation that needs access, permission, or a human-only step. Include requested work that remains blocked and name what would unblock it.
+When the evidence supports a next step, include a **Recommendation** with the action or preferred option and a brief reason. Give the recommendation beside its item so the user can act by ID.
+Carry only unresolved items into PENDING. Report completed work under RESULT or VALIDATIONS.
 Order PENDING by dependency: an item that changes or blocks another comes first, and the dependent item says `after P01`.
 
 Do not claim universal coverage. If a validation did not run, mark it `SKIP` and state why.
+
+Consult [report examples](references/report-examples.md) when a worked example would help format the final report.

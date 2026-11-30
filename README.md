@@ -42,6 +42,14 @@ To start an Oathbound session in Claude, use `claude --agent oathbound:oathkeepe
 
 In sessions that cannot switch the main agent (or started with the default agent), explicitly invoke the [`oathkeeper`](skills/oathkeeper/SKILL.md) skill to adopt the Oathkeeper orchestration workflow for the current session across Claude Code, Antigravity, and Codex CLI. It is user-invoked only (`disable-model-invocation: true` / `allow_implicit_invocation: false`).
 
+Oathkeeper presents approval plans and final reports in Markdown. Refer to report items by ID, such as `V01` for a validation or `P01` for a pending item. Pending items include a recommended next step when the evidence supports one. For a decision that can move the task forward now, Oathkeeper uses the host's question tool when available or asks in Markdown.
+
+For multi-step work, Oathkeeper tracks milestones with the host's checklist tool when available or uses a short Markdown checklist.
+
+The default cap is four agents started per task across all rounds, including replacements. Following up with an existing agent uses no additional slot. The report includes requested work that remains blocked and what is needed to resume it.
+
+For substantial changes, Oathkeeper anchors reviews to a shared snapshot, verifies findings before fixing them, and rechecks affected findings after the fix. For work spanning phases or a handoff, it records a short checkpoint in the existing plan or in chat.
+
 Explicitly invoke the `setup-alias` skill to add the current CLI's Oathkeeper shortcut to your interactive shell. It configures `claude:oathkeeper`, `agy:oathkeeper`, or `codex:oathkeeper` according to the runner. Shells that reject colons use a hyphen.
 
 Ask to commit your changes, for example “commit this”, to trigger [`git-commiter`](skills/git-commiter/SKILL.md). It checks the active worktree and branch before staging, then reviews, validates, and commits the requested changes. If you also request a push, it resolves the destination first.

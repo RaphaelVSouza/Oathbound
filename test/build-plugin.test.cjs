@@ -368,9 +368,9 @@ test('buildPlugin resolves SKILL.<runner>.md to SKILL.md without leaking overrid
     { runner: 'claude', relSkill: 'skills/grill-me/SKILL.md', expected: 'skills/grill-me/SKILL.claude.md', dir: 'skills/grill-me', entries: ['SKILL.md'] },
     { runner: 'agy', relSkill: 'skills/grill-me/SKILL.md', expected: 'skills/grill-me/SKILL.agy.md', dir: 'skills/grill-me', entries: ['SKILL.md'] },
     { runner: 'codex', relSkill: 'plugins/oathbound/skills/grill-me/SKILL.md', expected: 'skills/grill-me/SKILL.codex.md', dir: 'plugins/oathbound/skills/grill-me', entries: ['agents', 'SKILL.md'] },
-    { runner: 'claude', relSkill: 'skills/oathkeeper/SKILL.md', expected: 'skills/oathkeeper/SKILL.claude.md', dir: 'skills/oathkeeper', entries: ['SKILL.md'] },
-    { runner: 'agy', relSkill: 'skills/oathkeeper/SKILL.md', expected: 'skills/oathkeeper/SKILL.agy.md', dir: 'skills/oathkeeper', entries: ['SKILL.md'] },
-    { runner: 'codex', relSkill: 'plugins/oathbound/skills/oathkeeper/SKILL.md', expected: 'skills/oathkeeper/SKILL.codex.md', dir: 'plugins/oathbound/skills/oathkeeper', entries: ['agents', 'SKILL.md'] }
+    { runner: 'claude', relSkill: 'skills/oathkeeper/SKILL.md', expected: 'skills/oathkeeper/SKILL.claude.md', dir: 'skills/oathkeeper', entries: ['references', 'SKILL.md'] },
+    { runner: 'agy', relSkill: 'skills/oathkeeper/SKILL.md', expected: 'skills/oathkeeper/SKILL.agy.md', dir: 'skills/oathkeeper', entries: ['references', 'SKILL.md'] },
+    { runner: 'codex', relSkill: 'plugins/oathbound/skills/oathkeeper/SKILL.md', expected: 'skills/oathkeeper/SKILL.codex.md', dir: 'plugins/oathbound/skills/oathkeeper', entries: ['agents', 'references', 'SKILL.md'] }
   ];
   const built = Object.fromEntries(
     ['claude', 'agy', 'codex'].map(runner => [runner, buildPlugin(runner, path.join(tmp, runner))])
@@ -382,6 +382,13 @@ test('buildPlugin resolves SKILL.<runner>.md to SKILL.md without leaking overrid
       fs.readFileSync(path.join(ROOT, c.expected))
     );
     assert.deepEqual(fs.readdirSync(path.join(out, c.dir)).sort(), [...c.entries].sort());
+    if (c.entries.includes('references')) {
+      const reference = 'references/report-examples.md';
+      assert.deepEqual(
+        fs.readFileSync(path.join(out, c.dir, reference)),
+        fs.readFileSync(path.join(ROOT, 'skills/oathkeeper', reference))
+      );
+    }
   }
 });
 

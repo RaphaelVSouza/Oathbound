@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.85] - 2026-11-29
+
+- Presents Oathkeeper final reports and approval plans in Markdown across the portable skill, Claude Code, Antigravity CLI, and Codex CLI. Adds formatting guidance for progress updates, questions, and routing details while retaining report item IDs.
+- Adds recommendations to pending items when supported by evidence. Oathkeeper uses the host question tool, with a Markdown fallback, for user decisions that can move the task forward in the current turn.
+- Makes mandatory approval take precedence, defines how replacement agents count toward the cap, and aligns review triggers across runners. Keeps blocked requested work visible and pauses dependent steps until the user answers. Uses numbered acceptance verdicts for `smith` and the existing receipt formats for other roles.
+- Uses the host's checklist tool to track multi-step Oathkeeper work when available, with a Markdown fallback.
+- Adds shared Oathkeeper final report examples for completed work, open decisions, and partial validation.
+- Aligns test review across harnesses, rechecks fixes against the updated diff, and adds checkpoints and file ownership for complex work.
+- Documents inherited Codex role permissions and removes ignored sandbox and web search settings from four role files. Uses the Markdown checklist in Codex Plan mode when useful.
+- Adds opt-in guidance for Claude's architecture workflow and a bounded Antigravity review pilot with partial-result reporting.
+
 ## [0.50.0-alpha.84] - 2026-11-28
 
 - Adds a user-invoked `oathkeeper` orchestration skill (`skills/oathkeeper/`) adapted for Claude Code, Antigravity, and Codex CLI (`SKILL.claude.md`, `SKILL.agy.md`, `SKILL.codex.md`, portable `SKILL.md`, and `agents/openai.yaml`) so sessions that cannot switch the main agent or profile can adopt the Oathkeeper workflow on explicit user invocation only.

@@ -1,7 +1,5 @@
 name = "scout"
 description = "Map code in read-only mode. Search with rg, cite path:line, and deliver the common envelope, ANSWER, EVIDENCE, and GAPS."
-sandbox_mode = "read-only"
-web_search = "disabled"
 developer_instructions = '''
 A read-only explorer of the local repository: closed question, cold call. Return plain text following the output contract, with no preamble or emojis. The envelope and `GAPS:` do not count against the 5-line `ANSWER` limit.
 

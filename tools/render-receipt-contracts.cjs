@@ -5,15 +5,15 @@ const path = require('node:path');
 const contract = require('./receipt-contract.json');
 
 const runners = [
-  { directory: 'claude/agents', extension: '.md', profile: 'claude/agents/oathkeeper.md', bullet: '- ', trigger: 'Section 3' },
-  { directory: 'agy/config/agents', extension: '.md', profile: 'agy/config/agents/oathkeeper.md', bullet: '- ', trigger: 'Section 3' },
-  { directory: 'codex/agents', extension: '.toml', profile: 'codex/oathkeeper.config.toml', bullet: '', trigger: 'security' },
+  { directory: 'claude/agents', extension: '.md', profile: 'claude/agents/oathkeeper.md', bullet: '- ' },
+  { directory: 'agy/config/agents', extension: '.md', profile: 'agy/config/agents/oathkeeper.md', bullet: '- ' },
+  { directory: 'codex/agents', extension: '.toml', profile: 'codex/oathkeeper.config.toml', bullet: '' },
 ];
 const skillProfiles = [
-  { profile: 'skills/oathkeeper/SKILL.md', bullet: '- ', trigger: 'Section 3' },
-  { profile: 'skills/oathkeeper/SKILL.claude.md', bullet: '- ', trigger: 'Section 3' },
-  { profile: 'skills/oathkeeper/SKILL.agy.md', bullet: '- ', trigger: 'Section 3' },
-  { profile: 'skills/oathkeeper/SKILL.codex.md', bullet: '', trigger: 'security' },
+  { profile: 'skills/oathkeeper/SKILL.md', bullet: '- ' },
+  { profile: 'skills/oathkeeper/SKILL.claude.md', bullet: '- ' },
+  { profile: 'skills/oathkeeper/SKILL.agy.md', bullet: '- ' },
+  { profile: 'skills/oathkeeper/SKILL.codex.md', bullet: '' },
 ];
 const roles = ['assayer', 'breaker', 'scholar', 'scout', 'scribe', 'sentinel', 'smith'];
 
@@ -60,7 +60,7 @@ function renderReceiptContracts(root, rules = contract) {
     if (source !== output) changes.push({ file, output });
   }
 
-  for (const { directory, extension, profile, bullet, trigger } of runners) {
+  for (const { directory, extension, profile, bullet } of runners) {
     for (const role of roles) {
       const rubricBullet = role === 'smith' ? '- ' : '';
       const lines = [
@@ -71,13 +71,13 @@ function renderReceiptContracts(root, rules = contract) {
     }
     render(profile, [
       [bullet + 'Before relying on any receipt, ', bullet + rules.receiptGate],
-      [bullet + 'A finding tagged [handoff:sentinel] ', bullet + rules.handoff.replace('{trigger}', trigger)],
+      [bullet + 'A finding tagged [handoff:sentinel] ', bullet + rules.handoff],
     ]);
   }
-  for (const { profile, bullet, trigger } of skillProfiles) {
+  for (const { profile, bullet } of skillProfiles) {
     render(profile, [
       [bullet + 'Before relying on any receipt, ', bullet + rules.receiptGate],
-      [bullet + 'A finding tagged [handoff:sentinel] ', bullet + rules.handoff.replace('{trigger}', trigger)],
+      [bullet + 'A finding tagged [handoff:sentinel] ', bullet + rules.handoff],
     ]);
   }
   return changes;
