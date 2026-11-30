@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.92] - 2026-11-29
+
+- Shortens the shared Oathkeeper instructions in the startup agents, Codex profile, and all skill variants while retaining approval, routing, independent review, and reporting rules.
+
+## [0.50.0-alpha.91] - 2026-11-29
+
+- Updates the Oathkeeper skill for use in active Claude Code, Antigravity, and Codex sessions, including the Codex IDE extension. Defines activation without a task and main-session behavior when delegation is unavailable.
+
 ## [0.50.0-alpha.90] - 2026-11-29
 
 - Packages the Oathbound logo for the Codex plugin listing and composer.

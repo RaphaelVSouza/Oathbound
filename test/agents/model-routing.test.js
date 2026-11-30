@@ -77,7 +77,7 @@ test('all orchestrators share the same formatted plans and numbered final report
   assert.match(messages, /Use the host question tool when available and suitable; otherwise ask in Markdown/);
   assert.match(messages, /Keep dependent work paused until the user explicitly answers/);
   assert.match(messages, /An acknowledgment, timeout, or empty reply leaves the decision open/);
-  assert.match(messages, /Use the host checklist for multi-step work with meaningful milestones when the tool is available/);
+  assert.match(messages, /Use one host checklist for multi-step work with meaningful milestones when the tool is available/);
   assert.match(messages, /Update it as steps start, finish, or change/);
   assert.match(messages, /If the tool is unavailable, use a short Markdown checklist/);
   assert.match(messages, /A checklist records progress\. Follow the separate approval rules/);
@@ -366,7 +366,11 @@ test('oathkeeper skill mirrors orchestrator contracts and stays user-invoked onl
   for (const [variant, content] of Object.entries(skillVariants)) {
     assert.match(content, /^name: oathkeeper$/m, variant);
     assert.match(content, /Explicit user invocation only\./, variant);
-    assert.match(content, /Proceed only when the user explicitly invokes this skill\./, variant);
+    assert.match(content, /Activate only on explicit user invocation/, variant);
+    assert.match(content, /same session until the user asks to stop/, variant);
+    assert.match(content, /If invoked by itself, confirm activation and wait for a task/, variant);
+    assert.match(content, /When delegation is unavailable, continue authorized checks and work in the main session/, variant);
+    assert.match(content, /required independent check that could not run in `PENDING`/, variant);
     if (variant !== 'codex') {
       assert.match(content, /^disable-model-invocation: true$/m, variant);
     }

@@ -42,7 +42,15 @@ If you already use the marketplace, update it and reload the plugin through the 
 
 To start an Oathbound session in Claude, use `claude --agent oathbound:oathkeeper`. In agy, use `agy agents` to check available agents and select `oathkeeper` with `agy --agent oathkeeper`.
 
-In sessions that cannot switch the main agent (or started with the default agent), explicitly invoke the [`oathkeeper`](skills/oathkeeper/SKILL.md) skill to adopt the Oathkeeper orchestration workflow for the current session across Claude Code, Antigravity, and Codex CLI. It is user-invoked only (`disable-model-invocation: true` / `allow_implicit_invocation: false`).
+Invoke the [`oathkeeper`](skills/oathkeeper/SKILL.md) skill to use the workflow in an existing session:
+
+| Harness | Invocation |
+| --- | --- |
+| Claude Code | `/oathbound:oathkeeper` with the plugin or `/oathkeeper` with a standalone install |
+| Antigravity CLI | `/oathkeeper` in the interactive prompt |
+| Codex CLI or IDE extension | Type `$` and select **Oathkeeper orchestrator** from the Oathbound plugin |
+
+Send the invocation with your task, or send it by itself to activate the workflow for later tasks in the same session. Ask Oathkeeper to stop to end the workflow. The skill uses the current session's permissions and delegates when the host exposes the tools and roles. For Codex delegation, install the role TOMLs separately as described below.
 
 Oathkeeper presents approval plans and final reports in Markdown. Refer to report items by ID, such as `V01` for a validation or `P01` for a pending item. Pending items include a recommended next step when the evidence supports one. For a decision that can move the task forward now, Oathkeeper uses the host's question tool when available or asks in Markdown.
 

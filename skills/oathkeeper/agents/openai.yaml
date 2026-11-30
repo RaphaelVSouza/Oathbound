@@ -1,5 +1,5 @@
 interface:
   display_name: Oathkeeper orchestrator
-  short_description: Adopt the Oathkeeper orchestration workflow in the current session
+  short_description: Run Oathkeeper in this chat without a startup profile
 policy:
   allow_implicit_invocation: false
