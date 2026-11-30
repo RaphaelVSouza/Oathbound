@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.93] - 2026-11-30
+
+- Removes `list_permissions` and `swarm` from Antigravity `oathkeeper` frontmatter `tools:` so executor construction no longer fails on tools absent from the custom-agent component registry.
+- Adds `test/agents/harness-tools.test.js` to validate every Antigravity and Claude Code agent's frontmatter `tools:` against each harness's verified tool registry and updates `docs/antigravity/tools.md`.
+
 ## [0.50.0-alpha.92] - 2026-11-29
 
 - Shortens the shared Oathkeeper instructions in the startup agents, Codex profile, and all skill variants while retaining approval, routing, independent review, and reporting rules.

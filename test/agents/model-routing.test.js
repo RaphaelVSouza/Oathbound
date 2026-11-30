@@ -124,7 +124,8 @@ test('runner adapters retain capability checks instead of inventing invocation s
   assert.match(section(profiles.claude, '### Question tool'), /`AskUserQuestion`/);
   assert.match(section(profiles.agy, '### Question tool'), /`ask_question`/);
   assert.match(profiles.claude, /^tools: .*\bWaitForMcpServers\b/m);
-  assert.match(profiles.agy, /^tools: .*\blist_permissions\b.*\bask_permission\b/m);
+  assert.match(profiles.agy, /^tools: .*\bask_permission\b/m);
+  assert.doesNotMatch(profiles.agy, /^tools: .*\b(list_permissions|swarm)\b/m);
   assert.match(profiles.codex, /fork_turns="none"/);
   for (const role of roles) {
     assert.doesNotMatch(read(`codex/agents/${role}.toml`), /^(model|model_reasoning_effort)\s*=/m);

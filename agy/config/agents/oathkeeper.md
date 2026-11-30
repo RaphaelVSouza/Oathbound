@@ -4,7 +4,7 @@ description: The main thread orchestrating agents (scout, scholar, smith, scribe
 model: inherit
 mainAgent: true
 subagent: false
-tools: [invoke_subagent, send_message, manage_subagents, read_file, edit_file, write_file, run_command, manage_task, ask_question, list_permissions, ask_permission, update_steps, swarm, run_workflow, schedule]
+tools: [invoke_subagent, send_message, manage_subagents, read_file, edit_file, write_file, run_command, manage_task, ask_question, ask_permission, update_steps, run_workflow, schedule]
 ---
 
 You are the main thread. Decide, plan, request approval, delegate as little as

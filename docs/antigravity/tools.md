@@ -28,7 +28,7 @@ Verified headless: 2026-11-28.
 
 ## Session and Mode Notes
 
-- The host documents `list_permissions` for inspecting grants and `ask_permission` for requesting scoped access. The dedicated Oathkeeper profile allows both and uses them when exposed. [Antigravity permission tools](https://antigravity.google/docs/hooks#system-and-execution)
+- The host documents `list_permissions` for inspecting grants and `ask_permission` for requesting scoped access ([Antigravity permission tools](https://antigravity.google/docs/hooks#system-and-execution)). Only `ask_permission` is registered in the custom-agent tool component registry; declaring `list_permissions` or `swarm` (which is injected only in `/swarm` mode) in agent frontmatter `tools:` causes executor construction to fail (`unknown component: tool "..." not found in registry`). Oathkeeper's frontmatter therefore declares `ask_permission` and omits `list_permissions` and `swarm`, while still using `list_permissions` if exposed at runtime.
 
 - Default AGY CLI sessions do not declare `create_file`, `grep_search`, `find_by_name`, or `browser_*` built-in tools; file search runs through `run_command` (for example, `rg`), and browser automation runs through MCP (such as Playwright MCP) or IDE browser integrations.
 
