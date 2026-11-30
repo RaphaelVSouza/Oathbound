@@ -5,6 +5,7 @@
 ## [0.50.0-alpha.90] - 2026-11-29
 
 - Packages the Oathbound logo for the Codex plugin listing and composer.
+- Adds the Witness icon to the README and brand assets.
 
 ## [0.50.0-alpha.89] - 2026-11-29
 

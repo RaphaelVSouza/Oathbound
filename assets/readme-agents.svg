@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 128" width="960" height="128" role="img" aria-labelledby="title">
-  <title id="title">Oathbound subagents: scout, scholar, scribe, smith, assayer, sentinel, breaker</title>
-  <rect width="960" height="128" rx="16" fill="#1B1A17"/>
-  <rect x="8" y="8" width="944" height="112" rx="11" fill="none" stroke="#7E6134"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1088 128" width="1088" height="128" role="img" aria-labelledby="title">
+  <title id="title">Oathbound subagents: scout, scholar, scribe, smith, assayer, sentinel, breaker, witness</title>
+  <rect width="1088" height="128" rx="16" fill="#1B1A17"/>
+  <rect x="8" y="8" width="1072" height="112" rx="11" fill="none" stroke="#7E6134"/>
   <g fill="#F2ECDF" font-family="monospace" font-size="21" text-anchor="middle">
   <g transform="translate(96 20)">
     <g transform="translate(-32)"><path d="M15 6H49A9 9 0 0 0 58 15V49A9 9 0 0 0 49 58H15A9 9 0 0 0 6 49V15A9 9 0 0 0 15 6Z" fill="#2E7A73"/><g stroke="#F2ECDF" stroke-width="3" stroke-linejoin="round"><circle cx="32" cy="32" r="16" fill="none"/><path d="m39 23-3 13-11 5 3-13z" fill="#F2ECDF"/></g></g>
@@ -30,6 +30,10 @@
   <g transform="translate(864 20)">
     <g transform="translate(-32)"><path d="M15 6H49A9 9 0 0 0 58 15V49A9 9 0 0 0 49 58H15A9 9 0 0 0 6 49V15A9 9 0 0 0 15 6Z" fill="#7E3B8A"/><path d="M13 43L20 23H44L51 43Z" fill="#F2ECDF"></path><path d="M34 20L29 30L36 35L31 46" fill="none" stroke="#7E3B8A" stroke-width="3.5" stroke-linejoin="bevel"></path></g>
     <text y="88">breaker</text>
+  </g>
+  <g transform="translate(992 20)">
+    <g transform="translate(-32)"><path d="M15 6H49A9 9 0 0 0 58 15V49A9 9 0 0 0 49 58H15A9 9 0 0 0 6 49V15A9 9 0 0 0 15 6Z" fill="#8C5238"/><g fill="none" stroke="#F2ECDF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 32Q22 19 32 19T52 32Q42 45 32 45T12 32Z"/><path d="m25 32 5 5 9-10"/></g></g>
+    <text y="88">witness</text>
   </g>
   </g>
 </svg>

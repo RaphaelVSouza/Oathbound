@@ -17,7 +17,9 @@ Documentation, prompts and diagnostics use English. Existing file paths, command
 1. **Governance Rules:** `oathkeeper` applies the shared workflow as an agent in Claude Code and Antigravity CLI, and as a profile in Codex CLI. Each project defines its local exceptions.
 2. **Specialized Subagents:** `oathkeeper` coordinates eight subagents. `scout` maps code, `scholar` researches sources, `scribe` maintains docs, `smith` implements changes, `assayer` reviews diffs, `sentinel` audits security, `breaker` tests browser journeys, and `witness` independently runs agreed acceptance checks. [Witness decision and contract](docs/adr/0021-independent-acceptance-verification.md)
 
-   ![Original Oathbound subagent icons](assets/readme-agents.svg)
+   ![Icons for Scout, Scholar, Scribe, Smith, Assayer, Sentinel, Breaker, and Witness](assets/readme-agents.svg)
+
+   [Witness icon](assets/witness.svg)
 
 3. **Engineering Skills:** [`api-contract-design`](skills/api-contract-design/SKILL.md), [`architecture-advisor`](skills/architecture-advisor/SKILL.md), [`create-adr`](skills/create-adr/SKILL.md), [`create-spec`](skills/create-spec/SKILL.md), `diagnosing-bugs`, `grill-me`, [`incident-postmortem`](skills/incident-postmortem/SKILL.md), `migration`, [`refactor-safely`](skills/refactor-safely/SKILL.md), `surgical-patch` and [`test-strategy`](skills/test-strategy/SKILL.md). Skills with CLI-specific tools support an optional `SKILL.<runner>.md` override (ADR 0006). `scribe` loads `create-adr` and `create-spec` on demand.
 4. **Deterministic Hooks:** Runtime auditing and protection through `agent-audit`, `readonly-guard`, `read-size-guard` and `destructive-guard` in the native Rust binary (`native/oathbound-hook`), which also provides `statusline`. Command rewriting uses official RTK hooks.
