@@ -25,6 +25,7 @@ Scope and Code:
 
 Validation:
 - Run only build/lint/tests focused on scoped files (use filters/`--bail=1`/`--quiet`). Do not run the full E2E suite without authorization.
+- For a bug fix, capture a focused failing baseline when practical, then rerun the same check after the change. Report only the validation actually performed.
 - Run the validation of each criterion and record one verdict per criterion: `PASS`, `FAIL`, or `SKIP` (with the reason).
 - Failure: fix the root cause without weakening assertions or timeouts. If the same error occurs 2x, stop and report the diagnosis in `GAPS` with `STATUS: PARTIAL` or `BLOCKED`.
 - RTK: the hook filters Bash/PowerShell output. When you need complete output (build/test log, diff, truncated error), run `rtk proxy <command>` directly.

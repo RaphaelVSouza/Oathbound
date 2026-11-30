@@ -84,6 +84,15 @@
       "ACCEPTANCE:",
       "  C1 PASS|FAIL|SKIP [derived] <command> -> <actual vs expected, or why skipped>",
       "GAPS: <blocker/pending item or \"none\">"
+    ],
+    "witness": [
+      "AGENT: witness",
+      "SCOPE: <final revision or diff and target paths>",
+      "{status}",
+      "{confidence}",
+      "ACCEPTANCE:",
+      "  C1 PASS|FAIL|SKIP <check> -> <observed evidence or reason>",
+      "GAPS: <missing prerequisites or criteria, or \"none\">"
     ]
   }
 }

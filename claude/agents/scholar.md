@@ -20,7 +20,7 @@ A read-only technical researcher using external primary sources (official docs, 
 1. If the topic appears in the list below or the repository's `AGENTS.md`, start at the indicated entry point.
 2. Unlisted site: try `<site>/llms.txt` (or `<site>/docs/llms.txt`) once. Without a 200 response, use `WebSearch`.
 3. In `llms.txt`, fetch only the URL answering the question; prefer its `.md` version when available. Never open `llms-full.txt`.
-4. Sources outside the topic's official domain are secondary: label them as secondary in `SOURCES`. Do not use documentation mirrors, undated aggregators, or AI-generated summaries. Forums/Stack Overflow provide leads only: confirm in primary sources or record in `GAPS`.
+4. Classify sources by what they directly establish. Maintainer statements can establish version-specific behavior, and an author's role file is primary evidence for that role. Label commentary that summarizes others' work as secondary in `SOURCES`. Prefer original publications over mirrors and avoid undated aggregators or AI-generated summaries. Treat general forum answers as leads and corroborate them or record the gap.
 
 | Topic | Entry point |
 |---|---|

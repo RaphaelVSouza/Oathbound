@@ -13,11 +13,25 @@ const bons = {
   sentinel: `${env('sentinel')}\nNo findings in scope.\nCOVERAGE: complete\nGAPS: none`,
   scribe: `${env('scribe')}\nMODE: release\nFILES: a.md — created\nGAPS: none`,
   smith: `${env('smith')}\nFILES: a — change\nACCEPTANCE: cmd -> ok\nGAPS: none`,
+  witness: `${env('witness')}\nACCEPTANCE:\n  C1 PASS node --test a.test.js -> 1 passed\n  C2 FAIL inspect a.js:12 -> wrong default\nGAPS: none`,
   breaker: `${env('breaker')}\nRESULT: PASS\nENVIRONMENT: x\nFLOW: y\nCONSOLE: clean\nNETWORK: not captured\nEVIDENCE: none\nGAPS: none`,
 };
 for (const [ag, txt] of Object.entries(bons)) {
   assert.deepStrictEqual(verificarContrato(ag, txt), [], `${ag} should comply`);
 }
+
+const witnessPartial = bons.witness.replace('STATUS: DONE', 'STATUS: PARTIAL')
+  .replace('CONFIDENCE: HIGH', 'CONFIDENCE: MEDIUM')
+  .replace('C2 FAIL inspect a.js:12 -> wrong default', 'C2 SKIP node --test b.test.js -> missing fixture')
+  .replace('GAPS: none', 'GAPS: C2 requires test fixture');
+assert.deepEqual(verificarContrato('witness', witnessPartial, { criteriosEsperados: ['C1', 'C2'] }), []);
+assert.notDeepEqual(verificarContrato('witness', witnessPartial.replace('STATUS: PARTIAL', 'STATUS: DONE')), []);
+assert.notDeepEqual(verificarContrato('witness', witnessPartial.replace('C2 SKIP', 'C1 SKIP')), []);
+assert.notDeepEqual(verificarContrato('witness', witnessPartial, { criteriosEsperados: ['C2', 'C1'] }), []);
+assert.notDeepEqual(verificarContrato('witness', witnessPartial, { criteriosEsperados: ['C1', 'C2', 'C3'] }), []);
+const witnessBlocked = `${env('witness').replace('STATUS: DONE', 'STATUS: BLOCKED')}\nACCEPTANCE: none\nGAPS: missing criteria`;
+assert.deepEqual(verificarContrato('witness', witnessBlocked, { criteriosEsperados: [] }), []);
+assert.notDeepEqual(verificarContrato('witness', witnessBlocked, { criteriosEsperados: ['C1'] }), []);
 
 // Valid variations.
 assert.deepStrictEqual(verificarContrato('scout', `${env('scout')}\nANSWER: not found\nGAPS: none`), []);

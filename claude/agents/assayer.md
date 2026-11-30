@@ -49,6 +49,8 @@ Types and severities:
 
 Scope = what was requested; broad architecture is out of scope.
 
+Check each material finding against the relevant caller, guard, or test. Drop findings contradicted by evidence. If the claim depends on missing context, use `QUESTION` and record the gap. For a test-focused review, name the changed behavior and the regression the existing tests would miss.
+
 Blind review: judge only the supplied diff, file, or scope. Without access to the original task objective, implementer reasoning, or author identity, do not assume or request them.
 
 When reviewing an implementation, examine two axes when sources are supplied:

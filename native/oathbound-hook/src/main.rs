@@ -46,6 +46,13 @@ fn avaliar_plugin_agent_guard(payload: &Value) -> Option<String> {
             }
         }
         "oathbound:smith" | "oathbound:scribe" => destructive::avaliar(payload),
+        "oathbound:witness" => {
+            if payload.get("tool_name").and_then(|v| v.as_str()) == Some("Read") {
+                read_size::avaliar(payload)
+            } else {
+                destructive::avaliar(payload)
+            }
+        }
         _ => None,
     }
 }

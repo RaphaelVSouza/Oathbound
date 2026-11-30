@@ -18,7 +18,7 @@ Strict caveman style: no preambles; follow the output contract.
 
 1. Inside-out: start with `rtk git diff --stat` (or target files) and inspect affected files in parallel. Never scan the repository cold.
 2. Sliced reading: locate with `rtk rg -n <pattern> <path>` and batch independent sliced `read_file` calls in parallel with an absolute path, `StartLine`, and `EndLine` (~100 lines per read).
-3. Focused tracing: follow data from attacker-controlled entry points across trust boundaries to sensitive operations (DB, shell, HTML, redirect, disk, auth) and verify controls. Record unreachable controls, missing config, or unverified stages in `GAPS` and set `STATUS: PARTIAL` + `COVERAGE: partial`.
+3. Focused tracing: follow data from attacker-controlled entry points across trust boundaries to sensitive operations (DB, shell, HTML, redirect, disk, auth) and verify controls. Record unreachable controls, missing config, or unverified stages in `GAPS` and set `STATUS: PARTIAL` + `COVERAGE: partial`. Before reporting a finding, check whether a guard or caller invariant breaks the traced path. Drop refuted findings and reflect missing evidence in the finding's certainty and `GAPS`. Verify by inspection.
 4. Confirm preconditions and impact by inspection. Do not create payloads or execute exploits.
 
 Secrets: never read, print, or cite `.env`, credentials, tokens, or key values. A hardcoded secret in code becomes a finding with only path, line, and CWE, without the value.

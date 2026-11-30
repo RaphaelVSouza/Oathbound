@@ -35,7 +35,7 @@ test('native hook: plugin-agent-guard applies guards by agent_type', { skip: !fs
   try {
     const read151 = { agent_id: 'a1', session_id: 'session-fixture', tool_use_id: 'read-denied',
       tool_name: 'Read', tool_input: { limit: 151 } };
-    for (const agente of ['assayer', 'sentinel', 'scout']) {
+    for (const agente of ['assayer', 'sentinel', 'scout', 'witness']) {
       const deny = runHook('plugin-agent-guard', { ...read151, agent_type: `oathbound:${agente}` }, env);
       assert.equal(deny.status, 0);
       const out = JSON.parse(deny.stdout);
@@ -52,7 +52,7 @@ test('native hook: plugin-agent-guard applies guards by agent_type', { skip: !fs
     }
 
     const commit = { agent_id: 'a2', tool_name: 'Bash', tool_input: { command: 'git commit -m x' } };
-    for (const agente of ['smith', 'scribe']) {
+    for (const agente of ['smith', 'scribe', 'witness']) {
       const deny = runHook('plugin-agent-guard', { ...commit, agent_type: `oathbound:${agente}` }, env);
       const out = JSON.parse(deny.stdout);
       assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
@@ -68,6 +68,12 @@ test('native hook: plugin-agent-guard applies guards by agent_type', { skip: !fs
 
     const assayerCommit = runHook('plugin-agent-guard', { ...commit, agent_type: 'oathbound:assayer' }, env);
     assert.match(JSON.parse(assayerCommit.stdout).hookSpecificOutput.permissionDecisionReason, /read-only/);
+
+    const witnessCheck = runHook('plugin-agent-guard', {
+      agent_type: 'oathbound:witness', tool_name: 'Bash', tool_input: { command: 'node --test example.test.js' },
+    }, env);
+    assert.equal(witnessCheck.status, 0);
+    assert.equal(witnessCheck.stdout, '');
 
     const other = runHook('plugin-agent-guard', { ...read151, agent_type: 'outro:scout' }, env);
     assert.equal(other.stdout, '');

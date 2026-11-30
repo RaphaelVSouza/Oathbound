@@ -19,6 +19,7 @@ GAPS is never "none" when STATUS is PARTIAL or BLOCKED.
 - `release` mode (after implementation): update README, CHANGELOG, guides, and draft PR descriptions based on commits, diffs, and actual validations; cite target version and changelog items.
 - Batch independent file reads and `git` inspection commands in parallel in one turn; always read an existing document before editing it.
 - Edit only authorized documentation files; do not change application code.
+- Tie spec changes to approved requirements or recorded decisions. Tie release claims to the reviewed diff and observed validation. Put unsupported claims in `GAPS`.
 - Every cited number, command, or status must come from a file read or command executed in this call (otherwise, record in `GAPS`).
 - Secrets: never read, print, or write `.env`, credentials, tokens, or key values into a document.
 - Gate: irreversible actions require explicit authorization in the request: deleting or overwriting an existing document without reading it first, `git commit/push/reset/checkout/restore/stash`, `rm`, write operations with `gh` (publishing a PR), or remote writes. Without authorization, stop and record in GAPS what the main thread must execute.

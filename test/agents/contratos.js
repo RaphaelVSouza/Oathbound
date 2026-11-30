@@ -112,6 +112,27 @@ function verificarColeta(texto, campo, ferramenta, { usos, resultados }) {
     uso.name === ferramenta && resultados.some((resultado) => resultado.id === uso.id && !resultado.erro));
 }
 
+function verificarWitness(texto, criteriosEsperados) {
+  const linhas = nl(texto);
+  const status = extrairCampo(linhas, 'STATUS:');
+  const corpo = removerCabecalhoEnvelope(linhas);
+  if (!corpo || !lacunas(corpo.pop() || '')) return false;
+  const cabecalho = corpo.shift();
+  if (cabecalho === 'ACCEPTANCE: none') {
+    return status === 'BLOCKED' && corpo.length === 0 && !criteriosEsperados?.length;
+  }
+  if (cabecalho !== 'ACCEPTANCE:' || !corpo.length) return false;
+  const linhasVeredito = corpo.map(linha => linha.match(/^[ \t]*(C[1-9]\d*) (PASS|FAIL|SKIP) \S.* -> \S/));
+  if (linhasVeredito.some(linha => !linha)) return false;
+  const criterios = linhasVeredito.map(linha => linha[1]);
+  if (new Set(criterios).size !== criterios.length) return false;
+  if (criteriosEsperados && (criterios.length !== criteriosEsperados.length ||
+      criterios.some((criterio, index) => criterio !== criteriosEsperados[index]))) return false;
+  const checados = linhasVeredito.filter(linha => linha[2] !== 'SKIP').length;
+  const esperado = checados === 0 ? 'BLOCKED' : checados === criterios.length ? 'DONE' : 'PARTIAL';
+  return status === esperado;
+}
+
 const CHECKS = {
   scout: [
     ['ANSWER', tem(/^ANSWER:/m)],
@@ -135,6 +156,7 @@ const CHECKS = {
     ['FILES', tem(/^FILES:/m)],
     ['ACCEPTANCE', tem(/^ACCEPTANCE:/m)],
   ],
+  witness: [['acceptance verdicts match the verification status and requested criteria', verificarWitness]],
   breaker: [
     ['RESULT', (t) => {
       const m = t.match(/^RESULT:[ \t]+(PASS|FAIL|none)[ \t]*$/m);
@@ -156,7 +178,7 @@ function verificarContrato(agente, texto, contexto = {}) {
   if (!checks) return [`agent without a defined contract: ${agente}`];
   const saida = String(texto || '');
   const falhas = verificarEnvelope(agente, saida)
-    .concat(checks.filter(([, fn]) => !fn(saida)).map(([nome]) => nome));
+    .concat(checks.filter(([, fn]) => !fn(saida, contexto.criteriosEsperados)).map(([nome]) => nome));
   if (agente === 'scout' && contexto.totalAfirmacoes !== undefined &&
       !conferirContagem(saida, contexto.totalAfirmacoes)) {
     falhas.push('verdicts and TOTALS matching the received batch');

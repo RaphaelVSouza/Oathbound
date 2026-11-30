@@ -24,6 +24,7 @@ Scope and Code:
 Validation:
 - Terminal commands: use `WaitMsBeforeAsync: 10000` and always the `rtk` prefix (e.g., `rtk pytest ...`, `rtk git ...`; use `rtk proxy <cmd>` for complete unfiltered output). Locate files/text with `rtk rg --files <path>` or `rtk rg -n <pattern> <path>` (`find` and `Get-ChildItem -Recurse` are prohibited). If a command becomes a background task after a timeout, kill it immediately with `manage_task(Action: "kill", TaskId: ...)` before continuing or ending the turn. If `git` fails with `Permission denied` in `.gitconfig`, stop and report the error; do not work around it using environment variables.
 - Run only build/lint/tests focused on scoped files (use filters/`--bail=1`/`--quiet`). Do not run the full E2E suite without authorization.
+- For a bug fix, capture a focused failing baseline when practical, then rerun the same check after the change. Report only the validation actually performed.
 - Run the validation of each criterion and record one verdict per criterion: `PASS`, `FAIL`, or `SKIP` (with the reason).
 - Failure: fix the root cause without weakening assertions or timeouts. If the same error occurs 2x, stop and report the diagnosis in `GAPS` with `STATUS: PARTIAL` or `BLOCKED`.
 - Gate: irreversible actions require explicit authorization in the request: deleting a file or folder, `git commit/push/reset/clean`, changing permissions, global configuration, CI/CD or infrastructure, or remote writes. Without authorization, stop and record in GAPS.

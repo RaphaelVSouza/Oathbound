@@ -10,6 +10,7 @@ function fixtureDir(label: string): string {
 }
 const { install, parseArgs, sha256, LEGACY_IDS } = require('../tools/install.ts');
 const { buildPlugin } = require('../tools/build-plugin.cjs');
+const claudeWorkflow = '.claude/workflows/revisao-arquitetura.js';
 
 function walkAllFiles(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
@@ -71,12 +72,13 @@ test('parseArgs validates allowed runners and rejects invalid or conflicting opt
   assert.equal(parsedNoDedupe.dedupeSkills, false);
 });
 
-test('Codex installs seven agents and preserves local edits during upgrade', t => {
+test('Codex installs eight agents and preserves local edits during upgrade', t => {
   const root = fixtureDir('codex-install-');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const options = { root, runner: 'codex' as const };
   const first = install(options);
-  assert.equal(first.manifest.files.length, 7);
+  assert.equal(first.manifest.files.length, 8);
+  assert.ok(first.manifest.files.some(file => file.path === '.codex/agents/witness.toml'));
   assert.deepEqual(install(options).manifest.files, first.manifest.files);
   const scout = path.join(root, '.codex/agents/scout.toml');
   fs.appendFileSync(scout, '\n# local change\n');
@@ -117,7 +119,7 @@ test('global installation includes agents, skills, guards, and manifest without 
   for (const runner of ['claude', 'agy', 'all']) {
     const result = install({ root, global: true, runner, upgrade: true });
     const prefixes = [
-      ...(runner === 'agy' ? [] : ['.claude/agents/', '.claude/skills/', '.oathbound/claude-hooks/']),
+      ...(runner === 'agy' ? [] : ['.claude/agents/', '.claude/skills/', '.claude/workflows/', '.oathbound/claude-hooks/']),
       ...(runner === 'claude' ? [] : ['.gemini/config/agents/', '.gemini/config/skills/'])
     ];
     for (const prefix of prefixes) {
@@ -139,7 +141,11 @@ test('global installation includes agents, skills, guards, and manifest without 
     .filter(f => !/^SKILL\.(claude|agy|codex)\.md$/.test(path.basename(f)) && !f.endsWith(`${path.sep}agents${path.sep}openai.yaml`)).length;
   const agyExclusiveSkillFileCount = walkAllFiles(path.join(__dirname, '..', 'agy', 'config', 'skills')).length;
   const claudeExclusiveSkillFileCount = walkAllFiles(path.join(__dirname, '..', 'claude', 'skills')).length;
-  assert.equal(walkAllFiles(root).length, settings.length + 16 + 1 + skillFileCount * 2 + agyExclusiveSkillFileCount + claudeExclusiveSkillFileCount + 1);
+  assert.equal(walkAllFiles(root).length, settings.length + 18 + 2 + skillFileCount * 2 + agyExclusiveSkillFileCount + claudeExclusiveSkillFileCount + 1);
+  assert.deepEqual(
+    fs.readFileSync(path.join(root, claudeWorkflow)),
+    fs.readFileSync(path.join(__dirname, '..', 'workflows/revisao-arquitetura.js'))
+  );
   assert.equal(fs.existsSync(path.join(root, '.gemini/config/skills/agents-md-builder/SKILL.md')), true);
   assert.equal(fs.existsSync(path.join(root, '.claude/skills/agents-md-builder')), false);
   assert.deepEqual(
@@ -155,6 +161,10 @@ test('global installation includes agents, skills, guards, and manifest without 
   const smith = fs.readFileSync(path.join(root, '.claude/agents/smith.md'), 'utf8');
   const guard = path.join(root, `.oathbound/claude-hooks/${binName}`);
   assert.ok(smith.includes(`command: '"${guard.split(path.sep).join('/')}" destructive-guard'`));
+  const witness = fs.readFileSync(path.join(root, '.claude/agents/witness.md'), 'utf8');
+  assert.ok(witness.includes(`command: '"${guard.split(path.sep).join('/')}" destructive-guard'`));
+  assert.ok(witness.includes(`command: '"${guard.split(path.sep).join('/')}" read-size-guard'`));
+  assert.ok(fs.existsSync(path.join(root, '.gemini/config/agents/witness.md')));
   assert.ok(fs.existsSync(guard));
   assert.throws(() => install({ root, global: true, statusline: true }), /--statusline/);
 });
@@ -232,6 +242,13 @@ test('--project installation creates project structure and audit-docs without sy
   assert.ok(smith.includes(`command: '"${projectRoot.split(path.sep).join('/')}/.claude/hooks/${binName}" destructive-guard'`));
   const orchestrator = fs.readFileSync(path.join(projectRoot, '.claude', 'agents', 'oathkeeper.md'), 'utf8');
   assert.match(orchestrator, /^tools: Agent\(scout,/m);
+  assert.match(orchestrator, /^tools: .*\bTodoWrite\b/m);
+  assert.match(orchestrator, /^tools: .*\bWorkflow\b/m);
+  assert.match(orchestrator, /^tools: .*\bWaitForMcpServers\b/m);
+  assert.deepEqual(
+    fs.readFileSync(path.join(projectRoot, claudeWorkflow)),
+    fs.readFileSync(path.join(__dirname, '..', 'workflows/revisao-arquitetura.js'))
+  );
   const auditDocsConfigPath = path.join(projectRoot, 'tools', 'audit-docs.config.js');
   assert.ok(fs.existsSync(auditDocsConfigPath));
   const auditDocsConfigContent = fs.readFileSync(auditDocsConfigPath, 'utf8');
@@ -360,6 +377,10 @@ test('preservation: preserves a pre-manifest file that differs from the template
   fs.mkdirSync(path.dirname(agentPath), { recursive: true });
   const preExistingContent = '# Pre-existing assayer prior to manifest\n';
   fs.writeFileSync(agentPath, preExistingContent);
+  const workflowPath = path.join(projectRoot, claudeWorkflow);
+  fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
+  const localWorkflow = 'export const meta = { name: "revisao-arquitetura" };\nreturn "local";\n';
+  fs.writeFileSync(workflowPath, localWorkflow);
 
   const res = install({
     root: projectRoot,
@@ -376,8 +397,11 @@ test('preservation: preserves a pre-manifest file that differs from the template
   const record = manifest.files.find((f: any) => f.path === '.claude/agents/assayer.md');
   assert.equal(record, undefined);
   assert.ok(manifest.preservedFiles.includes('.claude/agents/assayer.md'));
+  assert.ok(manifest.preservedFiles.includes(claudeWorkflow));
+  assert.equal(fs.readFileSync(workflowPath, 'utf8'), localWorkflow);
   install({ root: projectRoot, homeDir: fakeHome, runner: 'claude', upgrade: true });
   assert.equal(fs.readFileSync(agentPath, 'utf8'), preExistingContent);
+  assert.equal(fs.readFileSync(workflowPath, 'utf8'), localWorkflow);
 });
 
 test('deduplication preserves the entire directory on collision', t => {
@@ -509,6 +533,7 @@ test('--global skips loose agents and skills when plugin exists or --hooks-only 
   assert.equal(fs.existsSync(path.join(root, '.oathbound', 'claude-hooks', binName)), true);
   assert.equal(fs.existsSync(path.join(root, '.claude', 'agents')), false);
   assert.equal(fs.existsSync(path.join(root, '.claude', 'skills')), false);
+  assert.equal(fs.existsSync(path.join(root, claudeWorkflow)), false);
   assert.equal(fs.existsSync(path.join(root, '.gemini', 'config', 'agents')), false);
   assert.equal(fs.existsSync(path.join(root, '.gemini', 'config', 'skills')), false);
   assert.equal(res.manifest.files.length, 1);
@@ -519,6 +544,7 @@ test('--global skips loose agents and skills when plugin exists or --hooks-only 
   assert.equal(fs.existsSync(path.join(root2, '.oathbound', 'claude-hooks', binName)), true);
   assert.equal(fs.existsSync(path.join(root2, '.claude', 'agents')), false);
   assert.equal(fs.existsSync(path.join(root2, '.claude', 'skills')), false);
+  assert.equal(fs.existsSync(path.join(root2, claudeWorkflow)), false);
   assert.equal(res2.manifest.files.length, 1);
 });
 

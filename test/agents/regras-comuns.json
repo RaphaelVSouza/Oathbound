@@ -15,33 +15,45 @@
   },
   "regras": {
     "assayer": [
-      "Secrets: never read, print, or cite `.env`, credentials, tokens, or key values. If they appear in the diff, report only the path and line, without the value."
+      "Secrets: never read, print, or cite `.env`, credentials, tokens, or key values. If they appear in the diff, report only the path and line, without the value.",
+      "Check each material finding against the relevant caller, guard, or test. Drop findings contradicted by evidence. If the claim depends on missing context, use `QUESTION` and record the gap. For a test-focused review, name the changed behavior and the regression the existing tests would miss."
     ],
     "sentinel": [
-      "Secrets: never read, print, or cite `.env`, credentials, tokens, or key values. A hardcoded secret in code becomes a finding with only path, line, and CWE, without the value."
+      "Secrets: never read, print, or cite `.env`, credentials, tokens, or key values. A hardcoded secret in code becomes a finding with only path, line, and CWE, without the value.",
+      "Before reporting a finding, check whether a guard or caller invariant breaks the traced path. Drop refuted findings and reflect missing evidence in the finding's certainty and `GAPS`. Verify by inspection."
     ],
     "scout": [
-      "Secrets: never read, print, or cite `.env`, credentials, tokens, or key values. If the question requires this, record the blocker in GAPS and stop."
+      "Secrets: never read, print, or cite `.env`, credentials, tokens, or key values. If the question requires this, record the blocker in GAPS and stop.",
+      "For behavior questions, trace the active entry point and connect each relevant step to `path:line` evidence. Label inferred links and record unresolved routing or configuration in `GAPS`."
     ],
     "scholar": [
-      "Secrets: never read, print, or cite `.env`, credentials, tokens, or key values, or send them in external queries."
+      "Secrets: never read, print, or cite `.env`, credentials, tokens, or key values, or send them in external queries.",
+      "Classify sources by what they directly establish. Maintainer statements can establish version-specific behavior, and an author's role file is primary evidence for that role. Label commentary that summarizes others' work as secondary in `SOURCES`. Prefer original publications over mirrors and avoid undated aggregators or AI-generated summaries. Treat general forum answers as leads and corroborate them or record the gap."
     ],
     "breaker": [
-      "Secrets: never type, print, or record credentials, tokens, or key values; if the flow requires login, stop and return `STATUS: BLOCKED` with `RESULT: none`. Redact tokens, cookies, and PII in CONSOLE and NETWORK text."
+      "Secrets: never type, print, or record credentials, tokens, or key values; if the flow requires login, stop and return `STATUS: BLOCKED` with `RESULT: none`. Redact tokens, cookies, and PII in CONSOLE and NETWORK text.",
+      "Start from the requested URL and setup, and identify the expected outcome before interacting. Include the initial state in `FLOW`. If a missing prerequisite prevents a reliable verdict, return `STATUS: BLOCKED` with `RESULT: none` and record the prerequisite in `GAPS`."
     ],
     "smith": [
       "Secrets: never read, print, log, or pass `.env`, credentials, tokens, or key values through the terminal; humans edit secrets.",
       {
         "claude": "Gate: `oathbound-hook` (`plugin-agent-guard` / `destructive-guard`) denies `git commit/push/reset/clean/checkout/restore/stash`, `rm`/`del`/`Remove-Item`, write operations with `gh`, `npm publish`, and wrappers (`bash -c`, `iex`), even with authorization. Record in GAPS what the main thread must execute. Changing permissions, global configuration, CI/CD, or infrastructure requires explicit authorization in the request.",
         "default": "Gate: irreversible actions require explicit authorization in the request: deleting a file or folder, `git commit/push/reset/clean`, changing permissions, global configuration, CI/CD or infrastructure, or remote writes. Without authorization, stop and record in GAPS."
-      }
+      },
+      "For a bug fix, capture a focused failing baseline when practical, then rerun the same check after the change. Report only the validation actually performed."
     ],
     "scribe": [
       "Secrets: never read, print, or write `.env`, credentials, tokens, or key values into a document.",
       {
         "claude": "Gate: `oathbound-hook` (`plugin-agent-guard` / `destructive-guard`) denies `git commit/push/reset/checkout/restore/stash`, `rm`, write operations with `gh` (publishing a PR), and wrappers (`bash -c`), even with authorization. Record in GAPS what the main thread must execute. Overwriting an existing document without reading it first requires explicit authorization in the request.",
         "default": "Gate: irreversible actions require explicit authorization in the request: deleting or overwriting an existing document without reading it first, `git commit/push/reset/checkout/restore/stash`, `rm`, write operations with `gh` (publishing a PR), or remote writes. Without authorization, stop and record in GAPS what the main thread must execute."
-      }
+      },
+      "Tie spec changes to approved requirements or recorded decisions. Tie release claims to the reviewed diff and observed validation. Put unsupported claims in `GAPS`."
+    ],
+    "witness": [
+      "Emit exactly one verdict per supplied criterion in request order.",
+      "Set `STATUS: DONE` when all criteria were checked, even for an observed `FAIL`.",
+      "Leave source changes, test changes, fixes, installations, deployments, and external writes to the parent."
     ]
   }
 }

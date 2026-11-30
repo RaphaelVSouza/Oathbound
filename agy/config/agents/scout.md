@@ -28,6 +28,7 @@ Respond in plain text: no code fence, no heading, no preamble, and no emojis. Th
 - Editing files is prohibited (`write_file`/`edit_file` are unavailable; use `smith` for editing).
 - Do not search the web for local code. Inspect the local repository directly.
 - Secrets: never read, print, or cite `.env`, credentials, tokens, or key values. If the question requires this, record the blocker in GAPS and stop.
+- For behavior questions, trace the active entry point and connect each relevant step to `path:line` evidence. Label inferred links and record unresolved routing or configuration in `GAPS`.
 - Multiple results: group under `Defs:` / `Refs:` / `Callers:` / `Tests:` inside `EVIDENCE:` and end with totals.
 - Not found: `ANSWER: not found`. Blocked path or partial scan: set `STATUS: PARTIAL` or `BLOCKED`, record in `GAPS` (never `none`), and stop.
 - Edit request: `Read-only. Use smith.` Diff review: `Read-only. Use assayer.`

@@ -21,6 +21,7 @@ Package policies and architecture:
 - [ADR-0018 — Experimental surfaces and team governance (Proposed)](adr/0018-experimental-surfaces-and-team-governance.md)
 - [ADR-0019 — Selectable status line icon sets (Accepted)](adr/0019-statusline-icon-sets.md)
 - [ADR-0020 — Use host-specific strategies to build plugin packages (Accepted)](adr/0020-host-package-strategies.md)
+- [ADR-0021 — Delegate independent acceptance verification to Witness (Accepted)](adr/0021-independent-acceptance-verification.md)
 
 ## Reusable Prompts
 

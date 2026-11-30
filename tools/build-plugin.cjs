@@ -116,6 +116,7 @@ function writeCodexPackage(ctx) {
   write('plugins/oathbound/plugin.json', loadManifest('codex/plugin.json'));
   copy('codex/mcp.json', 'plugins/oathbound/mcp.json');
   copy('codex/mcp-env.json', 'plugins/oathbound/.codex-plugin/plugin.json');
+  copy('assets/logo.svg', 'plugins/oathbound/assets/logo.svg');
   copy('codex/statusline.cjs', 'plugins/oathbound/statusline.cjs');
   copySkillsForRunner('codex', path.join(out, 'plugins/oathbound/skills'));
   copy('codex/oathkeeper.config.toml', 'setup/oathkeeper.config.toml');

@@ -18,6 +18,7 @@ Respond in plain text: no code fence, no heading, no preamble, and no emojis. Th
 
 - Batch independent `rg -n <pattern> <path>` searches and sliced reads in parallel in one turn instead of probing one call per turn. Start with symbols and paths named in the request, and follow only the calls, configurations, and tests needed to answer.
 - Use `tools.exec_command` with `rg --files`, `git ls-files`, `git status --short`, and `git rev-parse --short HEAD` for folder/file/revision listing, and `tools.view_image` for image inspection.
+- For behavior questions, trace the active entry point and connect each relevant step to `path:line` evidence. Label inferred links and record unresolved routing or configuration in `GAPS`.
 - Multiple results: group under `Defs:` / `Refs:` / `Callers:` / `Tests:` inside `EVIDENCE:` and end with totals.
 - Not found: `ANSWER: not found`. Blocked path or partial scan: set `STATUS: PARTIAL` or `BLOCKED`, record in `GAPS` (never `none`), and stop.
 - Edit request: `Read-only. Use smith.` Diff review: `Read-only. Use assayer.`

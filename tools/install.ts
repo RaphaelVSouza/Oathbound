@@ -341,7 +341,8 @@ const claudeAgentGuards: Record<string, Record<string, string[]>> = {
   'sentinel.md': reviewAgentGuards,
   'scout.md': { Read: ['read-size-guard'] },
   'scribe.md': { Bash: ['destructive-guard'] },
-  'smith.md': { 'Bash|PowerShell': ['destructive-guard'] }
+  'smith.md': { 'Bash|PowerShell': ['destructive-guard'] },
+  'witness.md': { 'Bash|PowerShell': ['destructive-guard'], Read: ['read-size-guard'] }
 };
 
 function renderClaudeAgent(raw: string, file: string, hookPath: string): string {
@@ -681,6 +682,11 @@ function install(options: InstallOptions) {
       }
     }
     if (!skipGlobalClaudePluginAssets) {
+      const workflow = 'revisao-arquitetura.js';
+      const workflowSource = path.join(sourceRoot, 'workflows', workflow);
+      if (fs.existsSync(workflowSource)) {
+        plannedFiles.set(`.claude/workflows/${workflow}`, { content: fs.readFileSync(workflowSource) });
+      }
       for (const [baseDir, skillList] of [
         [skillsSourceDir, availableSkills],
         [claudeExclusiveSkillsDir, availableClaudeExclusiveSkills],

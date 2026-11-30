@@ -15,7 +15,7 @@ const skillProfiles = [
   { profile: 'skills/oathkeeper/SKILL.agy.md', bullet: '- ' },
   { profile: 'skills/oathkeeper/SKILL.codex.md', bullet: '' },
 ];
-const roles = ['assayer', 'breaker', 'scholar', 'scout', 'scribe', 'sentinel', 'smith'];
+const roles = ['assayer', 'breaker', 'scholar', 'scout', 'scribe', 'sentinel', 'smith', 'witness'];
 
 function replaceLine(source, prefix, replacement, file) {
   if (!replacement.startsWith(prefix) || /[\r\n]/.test(replacement)) {

@@ -123,7 +123,7 @@ Build it with `cargo build --locked --release --manifest-path native/oathbound-h
 
 For Codex CLI, run `node tools/build-plugin.cjs codex dist/codex`.
 The generated destination is the local marketplace root and contains the plugin
-in `plugins/oathbound/`. Follow the [manual installation](../README.md#2-local-plugin-for-codex-cli).
+in `plugins/oathbound/`. The compatibility manifest uses the packaged Oathbound logo for the plugin listing and composer. Follow the [manual installation](../README.md#2-local-plugin-for-codex-cli).
 
 ## Oathkeeper Receipt Contract
 
@@ -131,7 +131,26 @@ Edit [receipt-contract.json](receipt-contract.json) for shared receipt examples,
 
 The renderer preserves CLI formatting and replaces the full receipt example and each managed rule line. Keep the leading phrases used to locate managed rule lines, or update their selectors in the renderer as part of the same change.
 
+## Delegated Subagent Smoke Matrix
+
+Use a disposable workspace with a known entry point, a local test page with a reproducible action, and a gitignored `.scratch/breaker/` directory. Run from a parent session with the package loaded. Record the harness version, permission mode, exact role selected, and returned receipt.
+
+| Harness | Delegate from the parent | Inspect |
+| --- | --- | --- |
+| Claude Code | Ask for `oathbound:scout` or `oathbound:breaker` via the `Agent` tool. | Confirm the plugin-scoped role and inspect the tool calls and result in the subagent panel. |
+| Codex | Ask Codex to spawn `scout` or `breaker` by name. | Inspect the child thread via `/subagents` and record its inherited permissions and observed tool access. |
+| Antigravity CLI | Ask the parent to call `invoke_subagent` with `TypeName` set to `scout` or `breaker`. | Inspect `/agents` for the selected role, its tool calls, and result. |
+
+1. Ask `scout` to trace the known entry point to its handler. Expect a receipt with the correct `path:line` evidence and no edits.
+2. Ask `breaker` to open the local page from a known state and perform the action with a stated expected result. With Playwright MCP available, verify `FLOW`, console and network collection, and that any reported screenshot exists under `.scratch/breaker/`. Check that the role leaves source and test files untouched.
+3. Repeat the browser case with Playwright MCP unavailable. Expect `STATUS: BLOCKED`, `RESULT: none`, and a concrete `GAPS` entry returned to the parent.
+4. Delegate `witness` through the same parent tool using its role name (`oathbound:witness` for the Claude plugin). Supply the current revision, one passing local check, one failing check, and one criterion with a missing prerequisite. Expect `PASS`, `FAIL`, and `SKIP` in order, `STATUS: PARTIAL`, and no changes to tracked files. Verify that the parent surfaces both unresolved criteria.
+
+These interactive runs consume model quota. The existing paid Claude `delegacao` case below exercises delegated `assayer` separately.
+
 ## Paid Claude oathkeeper Smoke Tests
+
+Claude Oathkeeper's tool list includes `TodoWrite` for hosts that expose it in place of the Task tools, `WaitForMcpServers` for connecting MCP servers when tool search is disabled, and `Workflow` for opt-in architecture review. Run `/oathbound:revisao-arquitetura` with the plugin or `/revisao-arquitetura` with a standalone installation. Verify discovery and exposure in an interactive session with the relevant host options enabled. [Claude Code tool availability](https://code.claude.com/docs/en/tools-reference) · [Workflow discovery](https://code.claude.com/docs/en/workflows#save-the-workflow-for-reuse)
 
 Run only the required case after relevant changes to oathkeeper,
 delegation or the plugin guard. These tests use the CLI's authenticated

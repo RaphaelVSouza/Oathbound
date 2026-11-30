@@ -28,6 +28,8 @@ Verified headless: 2026-11-28.
 
 ## Session and Mode Notes
 
+- The host documents `list_permissions` for inspecting grants and `ask_permission` for requesting scoped access. The dedicated Oathkeeper profile allows both and uses them when exposed. [Antigravity permission tools](https://antigravity.google/docs/hooks#system-and-execution)
+
 - Default AGY CLI sessions do not declare `create_file`, `grep_search`, `find_by_name`, or `browser_*` built-in tools; file search runs through `run_command` (for example, `rg`), and browser automation runs through MCP (such as Playwright MCP) or IDE browser integrations.
 
 ## Dynamic Workflow review pilot

@@ -2,6 +2,29 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.90] - 2026-11-29
+
+- Packages the Oathbound logo for the Codex plugin listing and composer.
+
+## [0.50.0-alpha.89] - 2026-11-29
+
+- Adds Codex v1 agent lifecycle fallbacks and supports the tool namespace exposed by v2 sessions.
+- Installs the Claude architecture-review workflow for standalone users and adds the MCP startup fallback to Claude Oathkeeper.
+- Allows Antigravity Oathkeeper to inspect grants and request scoped access when the host exposes the permission tools.
+
+## [0.50.0-alpha.88] - 2026-11-29
+
+- Allows Claude Oathkeeper to use `TodoWrite` as a checklist fallback and `Workflow` for the opt-in architecture review when the host exposes those tools.
+
+## [0.50.0-alpha.87] - 2026-11-29
+
+- Adds `witness` across Claude Code, Antigravity, and Codex to independently run agreed acceptance checks. Oathkeeper routes verification when warranted and carries failed or skipped criteria into its final report.
+
+## [0.50.0-alpha.86] - 2026-11-29
+
+- Refines all seven subagent prompts across Claude Code, Antigravity, and Codex. Clarifies source provenance, checks review findings against existing controls, specifies browser starting conditions and artifact permissions, and improves evidence for code traces, documentation, and focused bug fixes.
+- Documents a cross-harness smoke matrix for delegated `scout` and `breaker` runs.
+
 ## [0.50.0-alpha.85] - 2026-11-29
 
 - Presents Oathkeeper final reports and approval plans in Markdown across the portable skill, Claude Code, Antigravity CLI, and Codex CLI. Adds formatting guidance for progress updates, questions, and routing details while retaining report item IDs.

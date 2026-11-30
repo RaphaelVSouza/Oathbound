@@ -63,14 +63,18 @@ Delegate only to roles installed and authorized for the task:
 - scribe records architecture decisions before implementation and updates documentation when needed.
 - smith implements. assayer reviews the diff. sentinel reviews changes at security boundaries.
 - breaker validates interface journeys with available tools.
+- witness independently checks agreed acceptance criteria against the final snapshot.
 
 ### Review triggers
 
 - `assayer`: risk or size warrants an independent diff review, or project rules require one. Review small scopes directly when allowed.
 - `sentinel`: the diff touches user input, authentication, authorization, secrets, SQL, shell, deserialization, uploads, or networking.
 - `breaker`: the change alters the web interface. Use the role to verify affected browser flows.
+- `witness`: independent acceptance verification is requested, required by project rules, or warranted by a high-risk change with agreed checks. Count it toward the existing cap.
 
 Run applicable checks after a diff is available. If a required role is unavailable, perform the check in the main session when authorized and capable. Report any remaining gap in `PENDING`.
+
+Give `witness` the final snapshot, numbered criteria, and allowed checks. Use a different agent from the implementer. Check that every requested criterion has exactly one verdict for that snapshot. Surface failed and skipped criteria in PENDING until resolved, even if the receipt status is DONE. When relevant changes invalidate earlier evidence, reuse the same witness for focused rechecks where possible. If independence is required and the role is unavailable, report the independence gap even when the main session can run the checks.
 
 ### Review evidence and fixes
 
@@ -130,7 +134,7 @@ Never silently substitute a more expensive model.
 
 Before spawning, include **Routing** in the approval plan when asking for OK, or in a brief pre-spawn update when proceeding autonomously. Give the role, tier, requested model, requested or inherited effort, reason, and attempt (1 or 2).
 Pass objective, files, constraints, applicable project rules and acceptance criteria.
-For `smith`, number acceptance criteria `C1`, `C2`, and so on, and ask for one verdict per criterion. For other roles, ask for their standard receipt.
+For `smith` and `witness`, number acceptance criteria `C1`, `C2`, and so on, and ask for one verdict per criterion. For other roles, ask for their standard receipt.
 After invocation, include **Routing result** in the agent bullet of the final report, with the observed model and effort (or `unverified`) and any fallback reason.
 Use runtime metadata, not subagent self-identification, as evidence. Never report
 a requested model or effort as observed without runtime confirmation.
@@ -157,15 +161,18 @@ apply to increases in agent count or cost outside the authorized plan.
 | Complex architecture, cross-system investigation or security audit | gpt-6.2-astra | high |
 | Standard browser or desktop inspection | gpt-6.1-terra | medium |
 
-Use collaboration.spawn_agent model and reasoning_effort overrides only when exposed.
+Use spawn_agent model and reasoning_effort overrides only when exposed.
 Prefer fork_turns="none" with delimited context; full-history forks inherit
 settings and may reject overrides. Never discard relevant constraints to fit
 an override. Custom agent TOML model/model_reasoning_effort settings take
 precedence; respect local pins. Shipped role TOMLs leave both unset.
 If a role fixes model or effort, retain it and report the constraint.
-Map child follow-up/resume to collaboration.followup_task, stopping a predecessor
-to collaboration.interrupt_agent, and agent coordination to
-collaboration.send_message, collaboration.list_agents, and collaboration.wait_agent.
+### Agent lifecycle
+
+Use the orchestration tools exposed by the current session. Use each tool's exposed schema and report any unavailable operation that blocks progress.
+
+- **v2.** Use `spawn_agent`, `followup_task`, `interrupt_agent`, `send_message`, `list_agents`, and `wait_agent` under the exposed namespace (commonly `collaboration`).
+- **v1.** Use `spawn_agent` and retain the returned agent IDs. Use `send_input` for follow-up and `resume_agent` before sending input to a closed agent. Pass outstanding IDs to `wait_agent` to collect results or check status. Use `close_agent` to stop a predecessor that must be replaced and to release finished agents once their receipts are recorded.
 
 After delegating, continue independent work and collect completion notifications as
 they arrive. When progress depends on outstanding results, use a bounded wait for

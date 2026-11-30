@@ -13,7 +13,7 @@ const profiles = {
   claude: read('claude/agents/oathkeeper.md'),
   agy: read('agy/config/agents/oathkeeper.md'),
 };
-const roles = ['scout', 'scholar', 'scribe', 'smith', 'assayer', 'sentinel', 'breaker'];
+const roles = ['scout', 'scholar', 'scribe', 'smith', 'assayer', 'sentinel', 'breaker', 'witness'];
 const sharedWorkflow = [
   '### Approval proportional to scope',
   '### Review triggers',
@@ -49,7 +49,7 @@ test('all orchestrators preserve the same adaptive safety and reporting contract
   assert.match(shared, /runtime metadata, not subagent self-identification/);
   assert.match(shared, /\*\*Routing\*\* .*role, tier, requested model, requested or inherited effort, reason, and attempt \(1 or 2\)/);
   assert.match(shared, /\*\*Routing result\*\* .*observed model and effort .*`unverified`.*fallback reason/);
-  assert.match(shared, /For `smith`, number acceptance criteria .*one verdict per criterion/);
+  assert.match(shared, /For `smith` and `witness`, number acceptance criteria .*one verdict per criterion/);
   assert.match(shared, /For other roles, ask for their standard receipt/);
 });
 
@@ -123,6 +123,8 @@ test('runner adapters retain capability checks instead of inventing invocation s
   assert.match(section(profiles.codex, '### Question tool'), /`request_user_input`.*`request_user_input_async`/);
   assert.match(section(profiles.claude, '### Question tool'), /`AskUserQuestion`/);
   assert.match(section(profiles.agy, '### Question tool'), /`ask_question`/);
+  assert.match(profiles.claude, /^tools: .*\bWaitForMcpServers\b/m);
+  assert.match(profiles.agy, /^tools: .*\blist_permissions\b.*\bask_permission\b/m);
   assert.match(profiles.codex, /fork_turns="none"/);
   for (const role of roles) {
     assert.doesNotMatch(read(`codex/agents/${role}.toml`), /^(model|model_reasoning_effort)\s*=/m);
@@ -150,6 +152,8 @@ test('all orchestrators stay autonomous on clear bounded work and avoid unnecess
   assert.match(reviews, /`sentinel`: the diff touches user input, authentication/);
   assert.match(reviews, /`breaker`: the change alters the web interface/);
   assert.match(reviews, /`assayer`: risk or size warrants an independent diff review/);
+  assert.match(reviews, /`witness`: independent acceptance verification is requested.*existing cap/);
+  assert.match(reviews, /failed and skipped criteria in PENDING.*receipt status is DONE/);
   assert.match(section(profiles.codex, '### Review evidence and fixes'), /same snapshot.*Recheck the affected findings against the updated diff/s);
   assert.match(section(profiles.codex, '### Test review in the daily workflow'), /assertions would fail if the behavior regressed/);
   assert.match(section(profiles.codex, '### Checkpoints and ownership'), /disjoint write scopes.*reconcile agent status and the current diff/s);
@@ -214,6 +218,7 @@ test('all subagents have emoji-free standardized contracts, batching rules, and 
     scout: [/ANSWER:/, /EVIDENCE:/, /CONFIRMED\|REFUTED\|INCONCLUSIVE/, /TOTALS:/],
     scholar: [/ANSWER:/, /SOURCES:/],
     smith: [/FILES:/, /ACCEPTANCE:/],
+    witness: [/ACCEPTANCE:/, /C1 PASS\|FAIL\|SKIP/, /final revision or diff/],
     scribe: [/MODE:/, /FILES:/],
     assayer: [/BUG \[CRITICAL\|HIGH\|MEDIUM\|LOW\]/, /RISK \[CRITICAL\|HIGH\|MEDIUM\|LOW\]/, /NIT/, /QUESTION/, /totals:.*BUG.*RISK.*NIT.*QUESTION/, /COVERAGE:/, /No issues\./],
     sentinel: [/CRITICAL/, /HIGH/, /MEDIUM/, /LOW/, /CWE-862/, /CWE-863/, /\bCONFIRMED\b/, /\bLIKELY\b/, /\bPOSSIBLE\b/, /CONDITION:/, /IMPACT:/, /FIX:/, /EVIDENCE:/, /SCORE:/, /totals:.*CRITICAL.*HIGH.*MEDIUM.*LOW/, /COVERAGE:/, /No findings in scope\./],
@@ -262,14 +267,14 @@ test('all runners preserve E1-E6 subagent alignment and orchestrator receipt gat
     for (const file of [`claude/agents/${role}.md`, `agy/config/agents/${role}.md`, `codex/agents/${role}.toml`]) {
       const content = read(file);
       assert.equal(count(content, confLine), 1, `${file} CONFIDENCE rubric count`);
-      if (['smith', 'scribe', 'breaker'].includes(role)) {
+      if (['smith', 'scribe', 'breaker', 'witness'].includes(role)) {
         const expectedGapsLine = role === 'smith' ? smithGapsLine : gapsLine;
         assert.equal(count(content, expectedGapsLine), 1, `${file} GAPS never-none count`);
         assert.doesNotMatch(content, /Return only the receipt block/, `${file} legacy receipt phrasing`);
       } else {
         assert.equal(count(content, gapsLine), 0, `${file} should not duplicate GAPS never-none line`);
       }
-      if (['scout', 'scholar', 'smith', 'scribe', 'breaker'].includes(role)) {
+      if (['scout', 'scholar', 'smith', 'scribe', 'breaker', 'witness'].includes(role)) {
         assert.equal(count(content, plainLine), 1, `${file} plain-text line count`);
       }
     }
@@ -331,7 +336,7 @@ test('receipt renderer replaces stale rules across runners and is idempotent', t
     receiptGate: contract.receiptGate + ' Verify the revision.',
   };
   const changes = renderReceiptContracts(root, rules);
-  assert.equal(changes.length, 28);
+  assert.equal(changes.length, roles.length * 3 + 7);
 
   const fixture = path.join(root, '.scratch', 'receipt-contract-' + randomUUID());
   fs.mkdirSync(fixture, { recursive: true });
@@ -391,8 +396,11 @@ test('oathkeeper skill mirrors orchestrator contracts and stays user-invoked onl
   }
   for (const [runner, heading, constraint] of [
     ['claude', '### Dynamic Workflows', /Count its four agents against the task cap/],
+    ['claude', '### MCP startup', /`ToolSearch`.*`WaitForMcpServers`.*`PENDING`/],
     ['agy', '### Dynamic Workflow pilot', /explicitly asks.*remaining agent cap.*preserve successful results by scope/s],
+    ['agy', '### Permission tools', /`list_permissions`.*`ask_permission`.*`PENDING`/],
     ['codex', '### Subagent permissions', /read-only sandbox and approvals disabled/],
+    ['codex', '### Agent lifecycle', /v2.*`followup_task`.*v1.*`send_input`.*`resume_agent`.*`wait_agent`.*`close_agent`/s],
   ]) {
     const guidance = section(skillVariants[runner], heading);
     assert.equal(guidance, section(profiles[runner], heading), runner);

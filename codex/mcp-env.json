@@ -1,5 +1,10 @@
 {
   "name": "oathbound",
+  "interface": {
+    "displayName": "Oathbound",
+    "composerIcon": "./assets/logo.svg",
+    "logo": "./assets/logo.svg"
+  },
   "mcpServers": {
     "oathbound-statusline": {
       "command": "node",

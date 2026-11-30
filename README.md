@@ -15,9 +15,9 @@ Documentation, prompts and diagnostics use English. Existing file paths, command
 ## What the Project Does
 
 1. **Governance Rules:** `oathkeeper` applies the shared workflow as an agent in Claude Code and Antigravity CLI, and as a profile in Codex CLI. Each project defines its local exceptions.
-2. **Specialized Subagents:** `oathkeeper` coordinates 7 subagents: `scout`, `scholar`, `scribe`, `smith`, `assayer`, `sentinel` and `breaker`.
+2. **Specialized Subagents:** `oathkeeper` coordinates eight subagents. `scout` maps code, `scholar` researches sources, `scribe` maintains docs, `smith` implements changes, `assayer` reviews diffs, `sentinel` audits security, `breaker` tests browser journeys, and `witness` independently runs agreed acceptance checks. [Witness decision and contract](docs/adr/0021-independent-acceptance-verification.md)
 
-   ![Icons of the seven Oathbound subagents](assets/readme-agents.svg)
+   ![Original Oathbound subagent icons](assets/readme-agents.svg)
 
 3. **Engineering Skills:** [`api-contract-design`](skills/api-contract-design/SKILL.md), [`architecture-advisor`](skills/architecture-advisor/SKILL.md), [`create-adr`](skills/create-adr/SKILL.md), [`create-spec`](skills/create-spec/SKILL.md), `diagnosing-bugs`, `grill-me`, [`incident-postmortem`](skills/incident-postmortem/SKILL.md), `migration`, [`refactor-safely`](skills/refactor-safely/SKILL.md), `surgical-patch` and [`test-strategy`](skills/test-strategy/SKILL.md). Skills with CLI-specific tools support an optional `SKILL.<runner>.md` override (ADR 0006). `scribe` loads `create-adr` and `create-spec` on demand.
 4. **Deterministic Hooks:** Runtime auditing and protection through `agent-audit`, `readonly-guard`, `read-size-guard` and `destructive-guard` in the native Rust binary (`native/oathbound-hook`), which also provides `statusline`. Command rewriting uses official RTK hooks.
@@ -58,7 +58,7 @@ Start the CLI normally to keep the default agent. During the session, request th
 
 In the Claude plugin, the hook applies guards by the `oathbound:<agent>` identifier and records blocks. New logs use mode `0600` on Unix and inherit directory permissions on Windows. Older logs may contain details recorded by previous versions.
 
-With Dynamic Workflows enabled in Claude, run `/oathbound:revisao-arquitetura` and provide the decision, modules and constraints. The workflow compares contracts, operations and migration. The fourth call checks references and gathers input for an ADR. Approve the decision before requesting implementation or an ADR record.
+With Dynamic Workflows enabled in Claude, run `/oathbound:revisao-arquitetura` with the plugin or `/revisao-arquitetura` with a standalone installation. Provide the decision, modules and constraints. The workflow compares contracts, operations and migration. The fourth call checks references and gathers input for an ADR. Approve the decision before requesting implementation or an ADR record.
 Source manifests are separate for each harness: [Claude Code](.claude-plugin/plugin.json), with its [marketplace](.claude-plugin/marketplace.json), and [Antigravity](.antigravity-plugin/plugin.json). To generate independent native packages, specify new directories inside the repository:
 
 ```sh
@@ -85,7 +85,7 @@ codex plugin add oathbound@oathbound-local
 codex plugin list --marketplace oathbound-local --json
 ```
 
-To install the seven agents in the project, run `node tools/install.ts --runner codex --project .`.
+To install the agents in the project, run `node tools/install.ts --runner codex --project .`.
 Prompts live in `codex/agents/`, in each TOML's `developer_instructions` field. Agents specify the evidence, validation and gaps expected for each role. The `oathkeeper` profile plans large reviews in batches and carries open gaps into the final report.
 Use `--global` instead of `--project .` to install them in `~/.codex/agents/`.
 If you use a custom `CODEX_HOME`, copy the TOMLs into that directory's `agents/` folder.

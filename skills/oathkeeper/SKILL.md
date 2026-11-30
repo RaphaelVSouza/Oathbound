@@ -75,6 +75,7 @@ only if missing or modifying that area. Pass scope-specific rules to subagents w
 | Review a completed diff | `assayer` |
 | Audit security | `sentinel` |
 | Test a browser flow | `breaker` |
+| Independently verify acceptance criteria | `witness` |
 
 Delegate only to roles installed and authorized in the current host. If a role is unavailable, execute the step directly in the main session.
 
@@ -106,7 +107,7 @@ Never silently substitute a more expensive model.
 
 Before spawning, include **Routing** in the approval plan when asking for OK, or in a brief pre-spawn update when proceeding autonomously. Give the role, tier, requested model, requested or inherited effort, reason, and attempt (1 or 2).
 Pass objective, files, constraints, applicable project rules and acceptance criteria.
-For `smith`, number acceptance criteria `C1`, `C2`, and so on, and ask for one verdict per criterion. For other roles, ask for their standard receipt.
+For `smith` and `witness`, number acceptance criteria `C1`, `C2`, and so on, and ask for one verdict per criterion. For other roles, ask for their standard receipt.
 After invocation, include **Routing result** in the agent bullet of the final report, with the observed model and effort (or `unverified`) and any fallback reason.
 Use runtime metadata, not subagent self-identification, as evidence. Never report
 a requested model or effort as observed without runtime confirmation.
@@ -143,8 +144,11 @@ Skip what adds no value. A location question needs only `scout`. Research needs 
 - `assayer`: risk or size warrants an independent diff review, or project rules require one. Review small scopes directly when allowed.
 - `sentinel`: the diff touches user input, authentication, authorization, secrets, SQL, shell, deserialization, uploads, or networking.
 - `breaker`: the change alters the web interface. Use the role to verify affected browser flows.
+- `witness`: independent acceptance verification is requested, required by project rules, or warranted by a high-risk change with agreed checks. Count it toward the existing cap.
 
 Run applicable checks after a diff is available. If a required role is unavailable, perform the check in the main session when authorized and capable. Report any remaining gap in `PENDING`.
+
+Give `witness` the final snapshot, numbered criteria, and allowed checks. Use a different agent from the implementer. Check that every requested criterion has exactly one verdict for that snapshot. Surface failed and skipped criteria in PENDING until resolved, even if the receipt status is DONE. When relevant changes invalidate earlier evidence, reuse the same witness for focused rechecks where possible. If independence is required and the role is unavailable, report the independence gap even when the main session can run the checks.
 
 ### Review evidence and fixes
 

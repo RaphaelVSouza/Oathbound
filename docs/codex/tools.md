@@ -44,6 +44,8 @@ Oathkeeper collects completion notifications while continuing independent work. 
 
 ## Session and Mode Notes
 
+- Codex can expose the v1 lifecycle under `multi_agent_v1` or the v2 lifecycle under a session-specific namespace. Oathkeeper uses the exposed schemas. In v1, retain the IDs from `spawn_agent`, reuse agents with `send_input` (after `resume_agent` if closed), pass known IDs to `wait_agent`, and release finished agents with `close_agent`. [Codex tool registry](https://github.com/openai/codex/blob/main/codex-rs/core/src/tools/spec_plan.rs#L3539)
+
 - Tool names vary by Codex CLI version and model mode: in `v0.172.0` (`gpt-6.2-sol`), shell execution is `tools.exec_command` inside `functions.exec` (`shell_command` and `shell` are absent; `shell` is an optional parameter of `tools.exec_command`), web search is `tools.web__run`, and `update_plan` is absent.
 - `functions.request_user_input` is available in Plan mode; Default mode uses `functions.request_user_input_async`.
 - `tools.list_mcp_resources`, `tools.list_mcp_resource_templates`, and `tools.read_mcp_resource` are built-in harness wrappers (separate from external `mcp__*` server tools).
