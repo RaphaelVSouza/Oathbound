@@ -1,12 +1,12 @@
 # Oathbound
-Governance package for coding agents: subagents, hooks and skills, shipped as Claude, agy and Codex plugins. Node.js 24+ (no npm deps) plus a Rust native hook (`native/oathbound-hook`).
+Governance package for coding agents: subagents, hooks and skills, shipped as Claude, agy and Codex plugins. Node.js 24+ (no npm deps; CI pins 26.13.1) plus a Rust native hook (`native/oathbound-hook`, Rust 1.100.0 in CI).
 
 ## Commands
 - Test one file: `node --test test/build-plugin.test.cjs`
 - Tests (as CI): `node --test "test/*.test.ts" "test/*.test.cjs" "test/*/*.test.js"`
 - Audit docs/links: `node tools/audit-docs.ts` (`--staged` for the Git index); must report 0 violations
 - Build native hook: `cargo build --locked --release --manifest-path native/oathbound-hook/Cargo.toml`
-- Build a package: `node tools/build-plugin.cjs claude|agy|codex <new-dir-inside-repo>`, then `claude plugin validate <dir>`
+- Build a package: `node tools/build-plugin.cjs claude|agy|codex <new-dir-inside-repo>`, then `claude plugin validate <dir>` (or `agy plugin validate <dir>`); CI validates only the Claude source and package
 - Bump version: `node tools/bump-version.cjs <semver>` (`--commit --tag` for release commit and tag)
 - Pre-commit validation: `git config core.hooksPath .githooks`
 
@@ -17,7 +17,8 @@ Governance package for coding agents: subagents, hooks and skills, shipped as Cl
 - Zero npm dependencies: native Node APIs only.
 - Conventional Commits (`feat(hooks): ...`).
 - When changing behavior, update `VERSION`, `CHANGELOG.md`, and the corresponding reference in the same delivery. `VERSION` and the three plugin manifests must match; use `bump-version.cjs`.
-- Release = tag `v<VERSION>` pushed to `main`; `.github/workflows/release.yml` fails if tag and `VERSION` differ.
+- CI (`ci.yml`) runs on push and PR to `main`, on Ubuntu and Windows. Tags `v*` trigger `release.yml` (fails if tag and `VERSION` differ) and `native-hooks.yml` (per-platform hook binaries).
+- Release = tag `v<VERSION>` pushed to `main`.
 - Describe only validations actually performed.
 
 ## Limits
@@ -28,7 +29,7 @@ Governance package for coding agents: subagents, hooks and skills, shipped as Cl
 - Repository skills and agents are under development: inspect, edit and validate them, but run them only when the user asks. Use global skills and subagents for the work itself.
 
 ## Pitfalls
-- The native hook embeds `VERSION` at compile time. After a bump, rebuild it, or `test/hooks/native-parity.test.js` fails on a stale `native/oathbound-hook/target/release/` binary.
+- The native hook embeds `VERSION` at compile time. After a bump, rebuild it, or `test/hooks/native-parity.test.js` fails on a stale `native/oathbound-hook/target/release/` binary (those tests are skipped when no binary exists).
 - The `claude` build needs the hook binary (`OATHBOUND_NATIVE_BIN`, `native/bin/oathbound-hook-<platform>-<arch>[.exe]`, then the cargo `target/release` build) and fails with `Native hook binary not found`. A binary only runs on the OS that built it.
 - `build-plugin.cjs` rejects destinations that exist or lie outside the repo; use `.scratch/` (gitignored).
 - Git index is LF, but Windows checkouts (`core.autocrlf=true`, CI `windows-latest`) turn files not forced by `.gitattributes` (only `*.sh *.md *.ps1 *.js`) into CRLF. In tests, normalize `\r\n` and sort `readdirSync` results.

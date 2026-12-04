@@ -11,8 +11,8 @@ Thank you for your interest in contributing to **Oathbound**! This document cove
 ## Required Validation
 
 ```bash
-# Run the unit test suite with coverage
-node --test --experimental-test-coverage test/*.test.ts test/*/*.test.js
+# Run the unit test suite (same command as CI)
+node --test "test/*.test.ts" "test/*.test.cjs" "test/*/*.test.js"
 
 # Audit documentation integrity (links and anchors)
 node tools/audit-docs.ts

@@ -6,6 +6,15 @@ Official documentation indexes for supported harnesses. Links point to vendor so
 - [Antigravity CLI](antigravity/README.md)
 - [Codex CLI and OpenAI Skills](codex/README.md)
 
+Earlier decisions and experiments:
+- [ADR-0001 — Per-prompt skill suggestions with Jev (experiment closed)](adr/0001-sugestao-de-skill-com-jev.md)
+- [ADR-0002 — Subagent routing with Jev (experiment closed)](adr/0002-roteamento-de-subagentes-com-jev.md)
+- [ADR-0003 — Jev in test change reviews (manual prototype)](adr/0003-jev-revisao-de-testes.md)
+- [ADR-0004 — Native Rust hooks for the hot path (Phase 0 and 1 completed)](adr/0004-hooks-nativos.md)
+- [ADR-0005 — Local plugin for Codex CLI (accepted)](adr/0005-plugin-codex.md)
+- [ADR-0006 — Optional per-CLI skill overrides via `SKILL.<runner>.md` (Accepted)](adr/0006-skills-override-por-cli.md)
+- [ADR-0007 — Route subagent models by task complexity (Proposed)](adr/0007-route-subagent-models-by-task-complexity.md)
+
 Package policies and architecture:
 - [Adaptive subagent model routing](adaptive-model-routing.md)
 - [ADR-0008: Layered portability and harness-exclusive skills](adr/0008-portable-and-harness-exclusive-skills.md)

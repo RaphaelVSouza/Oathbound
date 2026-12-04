@@ -7,7 +7,7 @@ A portable set of governance, execution rules, specialized subagents, determinis
 Documentation, prompts and diagnostics use English. Existing file paths, command flags, machine identifiers and JSON schema keys remain unchanged for compatibility. No renaming or migration is required.
 
 - **Stage:** alpha / incomplete, with prototypes under calibration (version in [VERSION](VERSION) and history in [CHANGELOG.md](CHANGELOG.md)).
-- **Stack:** native TypeScript and JavaScript on **Node.js 24+** (native type stripping, no build step and no external dependencies).
+- **Stack:** native TypeScript and JavaScript on **Node.js 24+** (native type stripping, no build step and no external dependencies; CI runs Node.js 26.13.1 and Rust 1.100.0).
 - **Supported targets:** **Claude Code** (`claude`), **Antigravity CLI** (`agy`) and **Codex CLI** (plugin, agents and optional hooks).
 
 ---
@@ -21,8 +21,8 @@ Documentation, prompts and diagnostics use English. Existing file paths, command
 
    [Witness icon](assets/witness.svg)
 
-3. **Engineering Skills:** [`api-contract-design`](skills/api-contract-design/SKILL.md), [`architecture-advisor`](skills/architecture-advisor/SKILL.md), [`create-adr`](skills/create-adr/SKILL.md), [`create-spec`](skills/create-spec/SKILL.md), `diagnosing-bugs`, `grill-me`, [`incident-postmortem`](skills/incident-postmortem/SKILL.md), `migration`, [`refactor-safely`](skills/refactor-safely/SKILL.md), `surgical-patch` and [`test-strategy`](skills/test-strategy/SKILL.md). Skills with CLI-specific tools support an optional `SKILL.<runner>.md` override (ADR 0006). `scribe` loads `create-adr` and `create-spec` on demand.
-4. **Deterministic Hooks:** Runtime auditing and protection through `agent-audit`, `readonly-guard`, `read-size-guard` and `destructive-guard` in the native Rust binary (`native/oathbound-hook`), which also provides `statusline`. Command rewriting uses official RTK hooks.
+3. **Engineering Skills:** [`api-contract-design`](skills/api-contract-design/SKILL.md), [`architecture-advisor`](skills/architecture-advisor/SKILL.md), [`create-adr`](skills/create-adr/SKILL.md), [`create-spec`](skills/create-spec/SKILL.md), `diagnosing-bugs`, `grill-me`, [`incident-postmortem`](skills/incident-postmortem/SKILL.md), `migration`, [`refactor-safely`](skills/refactor-safely/SKILL.md), `surgical-patch` and [`test-strategy`](skills/test-strategy/SKILL.md). The package also ships the workflow skills [`oathkeeper`](skills/oathkeeper/SKILL.md), [`git-commiter`](skills/git-commiter/SKILL.md) and `setup-alias`, plus two agy-only skills, `agents-md-builder` and `statusline-setup`. Skills with CLI-specific tools support an optional `SKILL.<runner>.md` override (ADR 0006). `scribe` loads `create-adr` and `create-spec` on demand.
+4. **Deterministic Hooks:** Runtime auditing and protection through `agent-audit`, `readonly-guard`, `read-size-guard` and `destructive-guard` in the native Rust binary (`native/oathbound-hook`). The binary also provides `plugin-agent-guard` (per-agent guards in the Claude plugin), `codex-subagent-guard`, `codex-agent-audit` (Codex hooks) and `statusline`. Command rewriting uses official RTK hooks.
 
    ![PreToolUse evaluates the tool and allows or blocks execution. Auditing records subagent events.](assets/readme-hooks.svg)
 
@@ -78,7 +78,7 @@ claude plugin validate dist/claude
 agy plugin validate dist/agy
 ```
 
-Create `dist/` before generating packages. The generator requires new destinations. Each package contains the skills and eight agents. The Claude package includes per-agent guards and bundles the native hook as `native/bin/oathbound-hook` (`.exe` when the source binary is a `.exe`). Build the hook first with `cargo build --locked --release --manifest-path native/oathbound-hook/Cargo.toml`, or set `OATHBOUND_NATIVE_BIN`. The Claude build fails when no binary is found. Packages from `agy` and `codex` do not bundle it. See [tools/README.md](tools/README.md) for the lookup order.
+Create `dist/` before generating packages. The generator requires new destinations. The Claude and agy packages contain the skills and nine agent files (the eight specialists plus `oathkeeper`). The Codex package contains the skills in `plugins/oathbound/`, and its eight agent TOMLs and the profile ship under `setup/`. The Claude package includes per-agent guards and bundles the native hook as `native/bin/oathbound-hook` (`.exe` when the source binary is a `.exe`). Build the hook first with `cargo build --locked --release --manifest-path native/oathbound-hook/Cargo.toml`, or set `OATHBOUND_NATIVE_BIN`. The Claude build fails when no binary is found. Packages from `agy` and `codex` do not bundle it. See [tools/README.md](tools/README.md) for the lookup order.
 
 Releases publish one Claude package per target, `oathbound-claude-<version>-<platform>-<arch>.tar.gz` (`linux-x64`, `win32-x64`, `darwin-arm64`), each with the hook for its own OS. Pick the one that matches your system. `oathbound-agy-<version>.tar.gz` and `oathbound-codex-<version>.tar.gz` carry no binary. Verify downloads with `sha256sum -c SHA256SUMS`.
 
@@ -111,10 +111,8 @@ Run authorized actions blocked by the guard in an external terminal.
 
 ### Oathbound status lines
 
-<img src="brand/svg/oathbound-symbol-mono.svg" width="24" height="24" alt="Oathbound">
-<img src="brand/svg/agents/scholar.svg" width="24" height="24" alt="Scholar">
-<img src="brand/svg/agents/smith.svg" width="24" height="24" alt="Smith">
-<img src="brand/svg/agents/breaker.svg" width="24" height="24" alt="Breaker">
+<img src="assets/logo.svg" width="24" height="24" alt="Oathbound">
+<img src="assets/witness.svg" width="24" height="24" alt="Witness">
 
 #### Codex CLI
 
@@ -247,9 +245,9 @@ After confirming replacements, incorporate any customizations and archive old fi
 
 ## Validation and Quality
 
-To run unit tests using native Node.js 24+ features:
+To run the unit tests with the same command as CI (native Node.js 24+ features):
 ```sh
-node --test --experimental-test-coverage test/*.test.ts test/*/*.test.js
+node --test "test/*.test.ts" "test/*.test.cjs" "test/*/*.test.js"
 ```
 
 To run the documentation auditor (link integrity, anchors and portability):

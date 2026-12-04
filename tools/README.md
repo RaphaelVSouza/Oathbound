@@ -8,7 +8,7 @@ Node.js 24 or later. Provide inclusive dates and a new output directory.
 node tools/extract-audit.ts --inicio 2026-11-14 --fim 2026-11-19 --saida ./auditoria-local
 ```
 
-`--claude`, `--codex` and `--gemini` override source directories.
+`--claude <dir>`, `--codex <dir>` and `--gemini <dir>` override source directories.
 
 For Antigravity invocations, `correlacao_filha` indicates whether the link was
 confirmed, ambiguous or lacks evidence. The extractor fills `sessao_filha`
@@ -104,12 +104,14 @@ Options: `--runner <all|claude|agy|codex>` (`all` includes all three CLIs; missi
 Measures latency (p50/p95/min/max) of `plugin-agent-guard` and `agent-audit` hooks in the native Rust binary:
 
 ```sh
-node tools/bench-hooks.cjs --runs=15
+node tools/bench-hooks.cjs --runs=15 [--bin=<native-binary-path>]
 ```
+
+The default is 25 runs.
 
 ## Plugin Packages (`build-plugin.cjs`)
 
-Create the parent directory and run `node tools/build-plugin.cjs claude <destination>` or `node tools/build-plugin.cjs agy <destination>`. The destination must be new and inside the repository. The generator does not overwrite existing files and injects the version from `VERSION` into generated manifests. Validate with `claude plugin validate <destination>` or `agy plugin validate <destination>`.
+Create the parent directory and run `node tools/build-plugin.cjs <claude|agy|codex> <destination>`. The destination must be new and inside the repository. The generator does not overwrite existing files and injects the version from `VERSION` into generated manifests. Validate with `claude plugin validate <destination>` or `agy plugin validate <destination>`.
 
 The `claude` build requires the native hook binary and fails with `Native hook binary not found` when none exists; `agy` and `codex` builds do not use it. Lookup order:
 
@@ -180,7 +182,7 @@ run in Claude. A future agy run needs its own executor.
 
 ## Version Update (`bump-version.cjs`)
 
-Run `node tools/bump-version.cjs <semver>` to update `VERSION` and the Antigravity, Claude and Codex manifests. Use `--commit` to create the release commit and `--tag` to also create the annotated `v<semver>` tag.
+Run `node tools/bump-version.cjs <semver>` to update `VERSION` and the Antigravity, Claude and Codex manifests. Use `--commit` to create the release commit and `--tag` to create the release commit (if `--commit` is omitted) and the annotated `v<semver>` tag.
 
 ## Prune Old Versions (`prune-old-versions.cjs`)
 
