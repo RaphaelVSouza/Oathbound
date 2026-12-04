@@ -4,7 +4,7 @@ Date: 2026-11-19. Status: Phase 0 and Phase 1 (Rust pilot) completed and measure
 
 ## Context
 
-`PreToolUse` hooks and `statusline` run on every tool call or interface update. In Node.js (`v24.21.0`, `win32-x64`), `node.exe` cold start costs ~130–137 ms (p50) and up to ~280 ms (p95) per invocation, adding noticeable latency in sessions with dozens of tool calls.
+`PreToolUse` hooks run on every tool call. In Node.js (`v24.21.0`, `win32-x64`), `node.exe` cold start costs ~130–137 ms (p50) and up to ~280 ms (p95) per invocation, adding noticeable latency in sessions with dozens of tool calls.
 
 ## Decision
 
@@ -12,7 +12,6 @@ Date: 2026-11-19. Status: Phase 0 and Phase 1 (Rust pilot) completed and measure
    - `plugin-agent-guard` (combining `readonly-guard`, `read-size-guard`, `destructive-guard`, `agent-audit` and `redigir`)
    - `agent-audit`
    - `rtk-hook`
-   - `statusline`
    Keep network-bound (`skill-suggest.js`) or rarely run code (`tools/install.ts`, `tools/audit-docs*.ts`, `tools/build-plugin.cjs`, `test/**`) on Node.js >= 24.
 
 2. **Language and format**: Rust, compiled as one multi-call `oathbound-hook` binary (`oathbound-hook.exe` on Windows), with subcommands for each hook.
@@ -52,7 +51,7 @@ Measured with `rtk proxy node tools/bench-hooks.cjs --runs=15 --bin=native/oathb
 
 ## Update (0.50.0-alpha.24): Rust-Only Hot Path + Lazy Regexes
 
-Removed the `.js` fallback for hot-path hooks (`plugin-agent-guard`, `readonly-guard`, `read-size-guard`, `destructive-guard`, `agent-audit`, `rtk-hook` and `statusline`) to eliminate duplication and drift. `destructive.rs` now compiles regexes on demand after a substring prefilter:
+Removed the `.js` fallback for hot-path hooks (`plugin-agent-guard`, `readonly-guard`, `read-size-guard`, `destructive-guard`, `agent-audit` and `rtk-hook`) to eliminate duplication and drift. `destructive.rs` now compiles regexes on demand after a substring prefilter:
 
 | Hook | Node p50 (ms) | Native p50 (ms) | p50 speedup | Native p95 (ms) |
 | --- | ---: | ---: | ---: | ---: |

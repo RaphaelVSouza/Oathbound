@@ -2,7 +2,7 @@
 name = "oathbound-hook"
 version = "0.1.0"
 edition = "2024"
-description = "Native PreToolUse hooks and statusline binary for Oathbound"
+description = "Native PreToolUse and audit hooks binary for Oathbound"
 license = "MIT"
 
 [dependencies]

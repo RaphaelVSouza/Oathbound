@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.95] - 2026-12-04
+
+- Removes custom terminal footer rendering, the Codex MCP footer provider, icon font assets, and related installer and setup surfaces.
+
 ## [0.50.0-alpha.94] - 2026-12-04
 
 - Fixes the Antigravity `scholar` prompt: it has no URL-fetch tool (`read_file` is local-only and the custom-agent registry exposes none), so it no longer tells the agent to read pages or `llms.txt`. Sources must cite the canonical URL and be marked `search snippet only, page not read` instead of `vertexaisearch` grounding redirects, and `CONFIDENCE` is never HIGH.
@@ -58,17 +62,9 @@
 
 - Adds a user-invoked `oathkeeper` orchestration skill (`skills/oathkeeper/`) adapted for Claude Code, Antigravity, and Codex CLI (`SKILL.claude.md`, `SKILL.agy.md`, `SKILL.codex.md`, portable `SKILL.md`, and `agents/openai.yaml`) so sessions that cannot switch the main agent or profile can adopt the Oathkeeper workflow on explicit user invocation only.
 
-## [0.50.0-alpha.83] - 2026-11-28
-
-- Restores discovery of the optional Oathbound footer in the installed Codex plugin. The built-in footer remains the default.
-
 ## [0.50.0-alpha.82] - 2026-11-28
 
 - Reduces repeated Codex subagent waits by collecting completion notifications during independent work and checking agent status after a timeout or session resume. Keeps the receipt check for required results.
-
-## [0.50.0-alpha.81] - 2026-11-28
-
-- Uses the built-in Codex footer by default and ships the Oathbound timer for manual MCP registration. Guides users to `/subagents` in Codex, the subagent panel and `/tasks` in Claude Code, and `/agents` with the built-in footer in Antigravity CLI.
 
 ## [0.50.0-alpha.80] - 2026-11-28
 
@@ -85,14 +81,6 @@
 
 - Adds a user-invoked `setup-alias` skill that configures the current runner's Oathkeeper shortcut in the user's interactive shell.
 
-## [0.50.0-alpha.77] - 2026-11-27
-
-- The Codex footer uses bracketed labels with ASCII icons by default, theme colors for metrics, and an explicit ! marker for warnings.
-
-## [0.50.0-alpha.76] - 2026-11-27
-
-- The Codex footer reads audit logs asynchronously and retries audit and Git enrichment once, with up to 300 ms per attempt. A persistent lookup failure returns the available snapshot fields so polling can continue. Documented how to switch to Codex's built-in status fields if the MCP transport fails.
-
 ## [0.50.0-alpha.75] - 2026-11-25
 
 - Oathkeeper (Claude, agy, Codex) gains two shared subsections, "Reading requests" and "Limits and handoffs", calibrated from session feedback:
@@ -107,19 +95,7 @@
 
 ## [0.50.0-alpha.74] - 2026-11-25
 
-- The Codex footer (`codex/statusline.cjs`) shows input/output tokens, 5h and weekly quota remaining (expired windows hidden), cost in USD and a `/compact` hint at 15% context or less, each only when the Codex snapshot reports it. Duration and line counts are not in the Codex snapshot and stay out. agy needs no change: the native renderer already hides cost, duration and lines when its payload lacks them; its payload was inspected statically (binary strings), not captured live.
-
-- ADR-0019: the `nerd` icon set code points are now checked against Font Awesome 4.7 and Nerd Fonts `glyphnames.json`; the brand glyph was seen rendering in a Meslo Nerd Font. No code change.
-
 - The global alignment gate in `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` and `~/.gemini/config/GEMINI.md` now reads "propose a plan (max 5 lines) and wait for "ok", unless the request already states the work". A request that already names the work no longer needs a second approval. These files live outside this repository; edited by hand, not by the installer.
-
-## [0.50.0-alpha.73] - 2026-11-25
-
-- The native status line clamps negative token counts to 0 instead of rendering `-N`.
-
-## [0.50.0-alpha.72] - 2026-11-25
-
-- The native status line (Claude, agy) shows session totals the host already reports: cost (`$1.23`), duration, lines added and removed (`+156 -23`) and input/output tokens (`in 15.5k out 1.2k`). Each segment is hidden when its field is missing or zero, and they are dropped before context, quota and model on narrow terminals. Nothing is read from transcripts and no process is spawned, so `+N -M` counts session lines, not `git diff`. The 5-hour block timer already exists as the reset time after `5h`. Inspired by the widgets of [ccstatusline](https://github.com/sirmalloc/ccstatusline) (MIT); no upstream code was copied.
 
 ## [0.50.0-alpha.71] - 2026-11-25
 
@@ -135,24 +111,14 @@
 
 ## [0.50.0-alpha.68] - 2026-11-25
 
-- The native status line (Claude, agy) reads `OATHBOUND_STATUSLINE_ICONS`: `unicode` (default, unchanged output), `nerd`, `oathbound` (PUA glyphs of `assets/glyphs/OathboundIcons.ttf`) or `ascii`. Records ADR-0019. The Codex provider (`codex/statusline.cjs`) reads the same variable. Nerd Font code points are unverified against an installed font. `statusline-setup` (Claude and agy) now offers the choice.
 - Claude `oathkeeper` tools: replaces `TodoWrite` with `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate`.
-
-## [0.50.0-alpha.67] - 2026-11-25
-
-- Adds `assets/glyphs/`: `OathboundIcons.ttf` with the logo and the seven subagent icons as monochrome Private Use Area glyphs (`U+EF00` to `U+EF07`), plus the offline generator and a preview. Opt-in, per-machine font; the status line does not use it yet.
 
 ## [0.50.0-alpha.66] - 2026-11-25
 
 - The Claude plugin now declares `displayName` and `icon` (`assets/logo.svg`) in `plugin.json`, and the Claude build ships the logo. Claude Code ignores `icon` at load time; Anthropic's directory reads it at submission.
-- Adds the Claude-only skill `statusline-setup` (`/oathbound:statusline-setup`). Claude plugins cannot ship `statusLine`, so the skill writes it into `~/.claude/settings.json` with consent, pointing at the bundled `oathbound-hook statusline`. It never replaces an existing entry without asking.
 - Adds `EnterPlanMode`, `ExitPlanMode`, `Skill`, `TaskStop`, `TodoWrite` and `Monitor` to the Claude `oathkeeper` tools.
 - Records ADR-0014 to ADR-0018 (Proposed): Claude Code plugin configuration, hooks, agent and skill surfaces, and experimental and team-governance features. Docs only; no behavior change.
 - Test allowlist for the agy manifest now accepts `license`.
-
-## [0.50.0-alpha.65] - 2026-11-25
-
-- Shows the project, Git branch, active subagent elapsed time, low-context highlighting, and recent thread-scoped hook blocks in the Codex footer. [Statusline specification](docs/codex/statusline-spec.md)
 
 ## [0.50.0-alpha.64] - 2026-11-25
 
@@ -166,18 +132,9 @@
 
 - Fixes Windows Codex hook launches by invoking the native guard and audit hooks with PowerShell's call operator. Reinstalling migrates the existing commands in `~/.codex/hooks.json`.
 
-## [0.50.0-alpha.61] - 2026-11-25
-
-- Bundles and registers an opt-in MCP footer in the Oathbound Codex plugin. Selecting it in `/statusline` shows the Oathbound mark, live subagent role glyphs, model, and remaining context. The package also includes `setup/statusline.cjs` for standalone registration. [ADR-0011](docs/adr/0011-use-mcp-for-the-codex-footer.md)
-
 ## [0.50.0-alpha.60] - 2026-11-24
 
-- Claude project installs with `--statusline` use the installed native Oathbound renderer and preserve existing status-line settings. Claude Code and agy share a compact layout with context and quota remaining. agy adds running subagent glyphs and shortens optional details in narrow terminals.
 - Standardizes subagent output contracts across Claude Code, Antigravity, and Codex per [ADR-0010](docs/adr/0010-standardize-subagent-output-contracts.md) (Phase 2 SARIF export deferred): adds the common `AGENT`/`SCOPE`/`STATUS`/`CONFIDENCE`/`GAPS` envelope to all 7 subagents, replaces legacy `NOTE:`/`PENDING:` with `GAPS:`, adds `[CRITICAL|HIGH|MEDIUM|LOW]` severity ranks to `assayer` `BUG`/`RISK` with security handoff to `sentinel`, updates `sentinel` to structured findings (`CWE-862`/`863` instead of `CWE-285`, certainty `[CONFIRMED|LIKELY|POSSIBLE]`, `CONDITION`/`IMPACT`/`FIX`/`EVIDENCE`/CVSS v4.0 `SCORE`, `COVERAGE`, and `No findings in scope.`), updates `breaker` to `RESULT: PASS|FAIL|none` + numbered `FLOW` reproduction on `FAIL` + redacted persistent evidence under `.scratch/breaker/`, and updates `test/agents/contratos.js`, `test/agents/contratos.test.js`, `test/agents/regras-comuns.json`, and `test/agents/model-routing.test.js`.
-
-## [0.50.0-alpha.59] - 2026-11-24
-
-- Adds a Codex status line to the opt-in `oathkeeper` profile with project, branch, model and reasoning effort, remaining context, and primary usage limit. The README shows the Oathbound and agent SVGs and explains how to enable the footer in an existing profile.
 
 ## [0.50.0-alpha.58] - 2026-11-24
 
@@ -359,13 +316,13 @@
 
 ## [0.50.0-alpha.24] - 2026-11-19
 
-- Rust-only hot path: removes duplicate `.js` hook scripts (`plugin-agent-guard`, `readonly-guard`, `read-size-guard`, `destructive-guard`, `agent-audit`, `rtk-hook`, `statusline`) and installer `.js` fallback (`tools/install.ts`).
+- Rust-only hot path: removes duplicate `.js` hook scripts (`plugin-agent-guard`, `readonly-guard`, `read-size-guard`, `destructive-guard`, `agent-audit`, `rtk-hook`) and installer `.js` fallback (`tools/install.ts`).
 - Adds `readonly-guard`, `read-size-guard` and `destructive-guard` subcommands and unit tests (`cargo test`) in `native/oathbound-hook`.
 - Optimizes `destructive.rs` with substring prefiltering and lazy regex compilation (`plugin-agent-guard` p50 from 77.7 ms → 13.8 ms; ~8–10x faster than Node.js).
 
 ## [0.50.0-alpha.23] - 2026-11-19
 
-- Adds a native multi-call Rust binary (`native/oathbound-hook`) for `plugin-agent-guard`, `agent-audit`, `rtk-hook` and `statusline` hooks, documented in `docs/adr/0004-hooks-nativos.md`.
+- Adds a native multi-call Rust binary (`native/oathbound-hook`) for `plugin-agent-guard`, `agent-audit` and `rtk-hook` hooks, documented in `docs/adr/0004-hooks-nativos.md`.
 - Installer (`tools/install.ts`) detects the native binary through `OATHBOUND_NATIVE_BIN` or `native/bin/oathbound-hook-<platform>-<arch>[.exe]` and automatically falls back to `.js` scripts when absent.
 - Adds `tools/bench-hooks.cjs`, `test/hooks/native-parity.test.js` and the `.github/workflows/native-hooks.yml` workflow for builds/releases on `win32-x64`, `linux-x64` and `darwin-arm64`.
 

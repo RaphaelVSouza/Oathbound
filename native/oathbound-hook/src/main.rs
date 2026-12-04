@@ -1,13 +1,12 @@
 mod guards;
 
 use guards::audit::{registrar, registrar_evento, registrar_falha, AuditExtra, AuditSource};
-use guards::{destructive, read_size, readonly, statusline};
+use guards::{destructive, read_size, readonly};
 use serde_json::{json, Value};
 use std::env;
 use std::io::{self, Read, Write};
 
 const MAX_STDIN_AUDIT: usize = 16 * 1024 * 1024;
-const MAX_STDIN_STATUSLINE: usize = 1024 * 1024;
 
 fn read_stdin_limited(limit: usize) -> (String, bool) {
     let mut buf = Vec::new();
@@ -191,12 +190,6 @@ fn run_codex_agent_audit() {
     }
 }
 
-fn run_statusline() {
-    let (raw, oversized) = read_stdin_limited(MAX_STDIN_STATUSLINE);
-    let out = statusline::run(&raw, oversized);
-    let _ = io::stdout().write_all(out.as_bytes());
-}
-
 fn main() {
     let sub = env::args().nth(1).unwrap_or_default();
     match sub.as_str() {
@@ -211,12 +204,11 @@ fn main() {
         ),
         "agent-audit" => run_agent_audit(),
         "codex-agent-audit" => run_codex_agent_audit(),
-        "statusline" => run_statusline(),
         "--version" | "-V" => {
             println!("oathbound-hook {}", env!("CARGO_PKG_VERSION"));
         }
         _ => {
-            eprintln!("Usage: oathbound-hook <plugin-agent-guard|readonly-guard|read-size-guard|destructive-guard|codex-subagent-guard|agent-audit|codex-agent-audit|statusline>");
+            eprintln!("Usage: oathbound-hook <plugin-agent-guard|readonly-guard|read-size-guard|destructive-guard|codex-subagent-guard|agent-audit|codex-agent-audit>");
             std::process::exit(2);
         }
     }
@@ -310,16 +302,6 @@ mod tests {
         }
         let safe = json!({ "tool_name": "Bash", "tool_input": { "command": "cargo test -q" } });
         assert!(destructive::avaliar(&safe).is_none());
-    }
-
-    #[test]
-    fn statusline_formats_basic_payload() {
-        let out = statusline::run(
-            r#"{"model":{"display_name":"Gemini 2.5 Pro"},"context_window":{"used_percentage":42},"cost":{"total_cost_usd":0.12}}"#,
-            false,
-        );
-        assert!(out.contains("2.5 Pro"));
-        assert!(out.contains("58% left"));
     }
 
     #[test]

@@ -15,7 +15,7 @@ This is an architectural decision, not a local refactor, because the builder is 
 ## Decision Drivers
 
 - Make a host-specific package change local to that host's writer and package tests.
-- Keep version, manifest (`loadManifest`), and skill selection (`copySkillsForRunner`) single implementations. They are single today, and the change must not split them per host. The remaining duplication is the repeated `JSON.parse(readFileSync(...))` of the marketplace files and the `codex/statusline.cjs` copy written to two places.
+- Keep version, manifest (`loadManifest`), and skill selection (`copySkillsForRunner`) single implementations. They are single today, and the change must not split them per host. The remaining duplication is the repeated `JSON.parse(readFileSync(...))` of the marketplace files.
 - Preserve generated artifacts and the builder's CLI and module contracts, including failure behavior.
 - Keep the design small enough to follow in one file and use the existing Node APIs.
 
@@ -37,7 +37,6 @@ Invariants:
 
 - The lookup is own-key only (`Object.hasOwn` or a `Map`). Prototype keys such as `constructor` are rejected with the existing usage error, and only `claude`, `agy`, and `codex` are accepted.
 - Only Claude defines a preflight, because only Claude needs an input that can be missing. The preflight runs before the destination is created, and its result is passed to the writer, so a missing binary leaves no output.
-- The Codex footer stays as `codex/statusline.cjs`, copied to both `plugins/oathbound/` and `setup/`. Both copies are kept.
 - Existing CommonJS exports stay available: `buildPlugin`, `findNativeHookBinary`, `copySkillsForRunner`, and `RUNNER_EXCLUSIVE_SKILL_DIRS`.
 
 ### Consequences

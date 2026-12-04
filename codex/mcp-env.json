@@ -4,11 +4,5 @@
     "displayName": "Oathbound",
     "composerIcon": "./assets/logo.svg",
     "logo": "./assets/logo.svg"
-  },
-  "mcpServers": {
-    "oathbound-statusline": {
-      "command": "node",
-      "env_vars": ["AGENT_AUDIT_DIR", "CODEX_HOME"]
-    }
   }
 }

@@ -144,7 +144,7 @@ test('generates isolated plugins with agents and portable hooks without overwrit
     const out = buildPlugin(runner, path.join(tmp, runner));
     assert.equal(fs.readdirSync(path.join(out, 'agents')).length, 9);
     assert.match(fs.readFileSync(path.join(out, 'agents/witness.md'), 'utf8'), /^name: witness$/m);
-    assert.equal(fs.readdirSync(path.join(out, 'skills')).length, runner === 'agy' ? 16 : 15);
+    assert.equal(fs.readdirSync(path.join(out, 'skills')).length, runner === 'agy' ? 15 : 14);
     const commitSkill = fs.readFileSync(path.join(out, 'skills/git-commiter/SKILL.md'), 'utf8');
     assert.match(commitSkill, /^description: .*when the user asks to commit changes/m);
     assert.doesNotMatch(commitSkill, /^disable-model-invocation:\s*true\s*$/m);
@@ -220,13 +220,6 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
   const manifest = JSON.parse(fs.readFileSync(path.join(plugin, 'plugin.json'), 'utf8'));
   assert.equal(manifest.name, entry.name);
   assert.equal(manifest.version, fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim());
-  const mcp = JSON.parse(fs.readFileSync(path.join(plugin, 'mcp.json'), 'utf8'));
-  const footer = mcp.mcpServers['oathbound-statusline'];
-  assert.deepEqual(footer, {
-    type: 'stdio', command: 'node', args: ['${PLUGIN_ROOT}/statusline.cjs'],
-  });
-  const footerScript = footer.args[0].replace('${PLUGIN_ROOT}', plugin);
-  assert.deepEqual(fs.readFileSync(footerScript), fs.readFileSync(path.join(ROOT, 'codex/statusline.cjs')));
   const overlay = JSON.parse(fs.readFileSync(path.join(plugin, '.codex-plugin/plugin.json'), 'utf8'));
   assert.equal(overlay.name, manifest.name);
   assert.equal(overlay.interface.displayName, 'Oathbound');
@@ -234,7 +227,7 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
   assert.equal(overlay.interface.logo, overlay.interface.composerIcon);
   assert.deepEqual(fs.readFileSync(path.join(plugin, overlay.interface.logo)),
     fs.readFileSync(path.join(ROOT, 'assets/logo.svg')));
-  assert.deepEqual(overlay.mcpServers['oathbound-statusline'].env_vars, ['AGENT_AUDIT_DIR', 'CODEX_HOME']);
+  assert.equal(overlay.mcpServers, undefined);
   const skills = path.join(plugin, 'skills');
   assert.deepEqual(fs.readdirSync(skills).sort(), [
     'api-contract-design',
@@ -259,8 +252,6 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
   assert.match(fs.readFileSync(path.join(skills, 'git-commiter/agents/openai.yaml'), 'utf8'), /allow_implicit_invocation: true/);
   assert.deepEqual(fs.readFileSync(path.join(out, 'setup/oathkeeper.config.toml')),
     fs.readFileSync(path.join(ROOT, 'codex/oathkeeper.config.toml')));
-  assert.deepEqual(fs.readFileSync(path.join(out, 'setup/statusline.cjs')),
-    fs.readFileSync(path.join(ROOT, 'codex/statusline.cjs')));
   assert.deepEqual(fs.readdirSync(path.join(out, 'setup/agents')).sort(),
     ['assayer', 'breaker', 'scholar', 'scout', 'scribe', 'sentinel', 'smith', 'witness'].map(name => name + '.toml'));
   const { verificar } = require('./agents/sincronia.js');
@@ -283,7 +274,7 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
     const expected = file.name === 'SKILL.md' && fs.existsSync(override) ? override : original;
     assert.deepEqual(fs.readFileSync(path.join(skills, rel)), fs.readFileSync(expected));
   }
-  assert.deepEqual(fs.readdirSync(plugin).sort(), ['.codex-plugin', 'assets', 'mcp.json', 'plugin.json', 'skills', 'statusline.cjs']);
+  assert.deepEqual(fs.readdirSync(plugin).sort(), ['.codex-plugin', 'assets', 'plugin.json', 'skills']);
   assert.throws(() => buildPlugin('codex', out), /EEXIST/);
 });
 

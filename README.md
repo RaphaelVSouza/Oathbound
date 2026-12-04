@@ -21,8 +21,8 @@ Documentation, prompts and diagnostics use English. Existing file paths, command
 
    [Witness icon](assets/witness.svg)
 
-3. **Engineering Skills:** [`api-contract-design`](skills/api-contract-design/SKILL.md), [`architecture-advisor`](skills/architecture-advisor/SKILL.md), [`create-adr`](skills/create-adr/SKILL.md), [`create-spec`](skills/create-spec/SKILL.md), `diagnosing-bugs`, `grill-me`, [`incident-postmortem`](skills/incident-postmortem/SKILL.md), `migration`, [`refactor-safely`](skills/refactor-safely/SKILL.md), `surgical-patch` and [`test-strategy`](skills/test-strategy/SKILL.md). The package also ships the workflow skills [`oathkeeper`](skills/oathkeeper/SKILL.md), [`git-commiter`](skills/git-commiter/SKILL.md) and `setup-alias`, plus two agy-only skills, `agents-md-builder` and `statusline-setup`. Skills with CLI-specific tools support an optional `SKILL.<runner>.md` override (ADR 0006). `scribe` loads `create-adr` and `create-spec` on demand.
-4. **Deterministic Hooks:** Runtime auditing and protection through `agent-audit`, `readonly-guard`, `read-size-guard` and `destructive-guard` in the native Rust binary (`native/oathbound-hook`). The binary also provides `plugin-agent-guard` (per-agent guards in the Claude plugin), `codex-subagent-guard`, `codex-agent-audit` (Codex hooks) and `statusline`. Command rewriting uses official RTK hooks.
+3. **Engineering Skills:** [`api-contract-design`](skills/api-contract-design/SKILL.md), [`architecture-advisor`](skills/architecture-advisor/SKILL.md), [`create-adr`](skills/create-adr/SKILL.md), [`create-spec`](skills/create-spec/SKILL.md), `diagnosing-bugs`, `grill-me`, [`incident-postmortem`](skills/incident-postmortem/SKILL.md), `migration`, [`refactor-safely`](skills/refactor-safely/SKILL.md), `surgical-patch` and [`test-strategy`](skills/test-strategy/SKILL.md). The package also ships the workflow skills [`oathkeeper`](skills/oathkeeper/SKILL.md), [`git-commiter`](skills/git-commiter/SKILL.md) and `setup-alias`, plus the agy-only skill `agents-md-builder`. Skills with CLI-specific tools support an optional `SKILL.<runner>.md` override (ADR 0006). `scribe` loads `create-adr` and `create-spec` on demand.
+4. **Deterministic Hooks:** Runtime auditing and protection through `agent-audit`, `readonly-guard`, `read-size-guard` and `destructive-guard` in the native Rust binary (`native/oathbound-hook`). The binary also provides `plugin-agent-guard` (per-agent guards in the Claude plugin), `codex-subagent-guard` and `codex-agent-audit` (Codex hooks). Command rewriting uses official RTK hooks.
 
    ![PreToolUse evaluates the tool and allows or blocks execution. Auditing records subagent events.](assets/readme-hooks.svg)
 
@@ -109,67 +109,6 @@ Review and trust definitions with `/hooks`. The Bash guard applies to the entire
 Run authorized actions blocked by the guard in an external terminal.
 [Codex plugin ADR](docs/adr/0005-plugin-codex.md)
 
-### Oathbound status lines
-
-#### Codex CLI
-
-Launch with `codex -p oathkeeper` to see the project, Git branch, model with reasoning effort, remaining context, and primary usage limit when available. Codex renders the footer using its built-in text fields.
-
-```text
-oathbound · main · model (high) · 72% context left · 5h quota 84% left
-```
-
-For an existing Oathkeeper profile, merge this setting into its `[tui]` table in `$CODEX_HOME/oathkeeper.config.toml` (default `~/.codex/oathkeeper.config.toml`). Add the table if it is missing.
-
-```toml
-[tui]
-status_line = ["project-name", "git-branch", "model-with-reasoning", "context-remaining", "five-hour-limit"]
-```
-
-Use `/statusline` to customize the fields, for example to add weekly quota or Fast mode. [Codex footer controls](https://learn.chatgpt.com/docs/developer-commands?surface=cli#configure-footer-items-with-statusline)
-
-Use `/subagents` to inspect running subagent threads from the current session. [Codex subagent controls](https://learn.chatgpt.com/docs/developer-commands?surface=cli#switch-agent-threads-with-subagents)
-
-The installed Oathbound plugin registers the optional footer provider. Node.js 24+ must be on PATH on the Codex app-server host. For standalone use, register the provider using the absolute path to `codex/statusline.cjs` in a checkout or `setup/statusline.cjs` in a built Codex package.
-
-```sh
-codex mcp add oathbound-statusline -- node "/absolute/path/to/statusline.cjs"
-```
-
-Enable **Custom status line** in `/experimental` and restart Codex. Start a conversation, then open `/statusline` → **Choose a status line provider** → **Oathbound**.
-
-For roles to appear, review and trust the Oathbound `SubagentStart` and `SubagentStop` hooks in `/hooks`. The hooks need a working absolute path to the installed binary or `oathbound-hook` on PATH. The bundled provider inherits `AGENT_AUDIT_DIR` and `CODEX_HOME` from the app server when set. For standalone registration with a custom audit location, pass the same absolute path with `--env AGENT_AUDIT_DIR=<audit-directory>` or `--env CODEX_HOME=<codex-directory>` before the `--`. [Codex provider guide](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/skills/src/assets/samples/create-statusline/SKILL.md)
-
-```text
-[OB] [oathbound/main] [model (high)] [ctx 72% left] [> smith, > scholar]
-```
-
-The footer tracks agents from their recorded start to their recorded stop in the root Codex session. It shows up to four role labels with elapsed seconds when available, plus an overflow count. Codex polls the provider about once a second.
-
-The Codex footer defaults to ASCII brackets and icons. Metrics use theme colors, and alerts carry a `!` marker that stays visible in monochrome.
-
-If audit or Git enrichment stalls, Oathbound retries once and then shows the available Codex fields, including model, context and quota. If Codex reports that the provider stopped, use `/statusline` to reselect Oathbound or switch to the built-in footer. The built-in footer uses the `status_line` fields configured above. [Codex 0.172.0 polling behavior](https://github.com/openai/codex/blob/rust-v0.172.0/codex-rs/tui/src/chatwidget/statusline_reader.rs)
-
-#### Claude Code and Antigravity CLI
-
-In Claude Code, the subagent panel below the prompt shows running agents and elapsed time. Use `/tasks` to open their details. [Claude Code subagents](https://code.claude.com/docs/en/sub-agents#finished-subagents-in-the-panel-and-task-list)
-
-In Antigravity CLI, use `/agents` to see running subagents and select a row with `Enter` to inspect its activity. If you previously configured the Oathbound command, `/statusline reset` restores Antigravity's built-in footer. [Antigravity agent panel](https://antigravity.google/docs/cli/commands/agents/) · [Statusline controls](https://antigravity.google/docs/cli-statusline?app=cli)
-
-##### Optional Oathbound footer
-
-Both clients can run `oathbound-hook statusline` for the branded text footer. The renderer displays context and quota as percentages remaining. On agy, running subagents use Unicode glyphs inspired by the artwork above, and the footer shortens optional details as the terminal narrows.
-
-```text
-◆ Oathbound | project · main | Gemini (high) | ctx 72% left | 5h 84% left | ⚒ smith · ◇ scholar
-```
-
-Set `OATHBOUND_STATUSLINE_ICONS` to pick the glyphs. Choose `unicode` (native default), `ascii` (Codex default), `nerd` (Nerd Font), or `oathbound` (`assets/glyphs/OathboundIcons.ttf`). For standalone Codex registration, pass `--env OATHBOUND_STATUSLINE_ICONS=<set>` to `codex mcp add`. Without the matching font, `nerd` and `oathbound` show empty boxes. See [ADR-0019](docs/adr/0019-statusline-icon-sets.md).
-
-For Claude Code, run `node tools/install.ts --project . --runner claude --statusline`. The installer preserves any existing `statusLine` entry. To switch an existing entry yourself, set its `command` to the quoted absolute path of the installed `.claude/hooks/oathbound-hook` followed by `statusline`. Use `oathbound-hook.exe` on Windows.
-
-For an explicit agy opt-in, use `node tools/install.ts --global --runner agy --statusline`. The installer preserves an existing `statusLine` entry.
-
 ### 3. Project and Environment Installer (`install.ts`)
 
 When migrating old manifests, the installer preserves divergent files and displays the diff for review. Automatic cleanup requires a source record in the current manifest.
@@ -188,7 +127,6 @@ node tools/install.ts [options]
 - `--project <dir>`: Installs into a specific directory, generating `.claude/`, `.agents/`, `.oathbound/manifest.json`, `.agents/skills.json` and `_disabled/`.
 - `--runner all|claude|agy|codex`: Selects the runner. `all` includes Claude Code and Antigravity CLI. With `--global`, the `codex` runner installs agents, the profile, `oathbound-hook` under `~/.codex/hooks/` and merges `~/.codex/hooks.json`.
 - `--upgrade`: Updates an existing installation, displaying the change diff.
-- `--statusline`: Enables the native Oathbound footer for Claude project installations that have no existing status-line setting.
 - `--audit-docs`: Installs documentation audit configuration (projects only).
 - `--no-dedupe-skills`: Disables automatic skill deduplication.
 - `--prune`: With `--global`, runs `prune-old-versions.cjs --apply` after installing.

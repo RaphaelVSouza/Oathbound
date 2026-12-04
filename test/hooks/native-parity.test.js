@@ -20,12 +20,10 @@ const DEFAULT_BIN = path.resolve(
 const BIN = process.env.OATHBOUND_HOOK_BIN || DEFAULT_BIN;
 
 function runHook(subcmd, input, env = process.env) {
-  // Host settings may export icon mode; tests expect the default unicode icons.
-  const { OATHBOUND_STATUSLINE_ICONS, ...cleanEnv } = env;
   return spawnSync(BIN, [subcmd], {
     input: typeof input === 'string' ? input : JSON.stringify(input),
     encoding: 'utf8',
-    env: cleanEnv,
+    env,
   });
 }
 
@@ -162,59 +160,4 @@ test('Codex hooks record lifecycle and block only the evaluated command', { skip
   const block = JSON.parse(fs.readFileSync(path.join(dir, 'state', 'agent-audit.jsonl'), 'utf8'));
   assert.equal(block.sessao_id, 'parent');
   assert.equal(block.bloqueado, true);
-});
-
-test('native hook: statusline formats workspace, vcs, model, context, quota, and subagents', { skip: !fs.existsSync(BIN) }, () => {
-  const repoRoot = path.resolve(__dirname, '..', '..');
-  const payload = {
-    workspace: { current_dir: repoRoot },
-    vcs: { branch: 'main', dirty: true },
-    model: { display_name: 'Gemini 2.5 Pro (High)', effort: 'high' },
-    context_window: {
-      used_percentage: 55,
-      context_window_size: 200000,
-      current_usage: { input_tokens: 20000, cache_read_input_tokens: 80000, output_tokens: 10000 },
-    },
-    quota: {
-      'gemini-5h': { remaining_fraction: 0.82, reset_in_seconds: 5400 },
-      'gemini-weekly': { remaining_fraction: 0.35 },
-    },
-    subagents: [
-      { name: 'scout', status: 'running' },
-      { name: 'smith', status: 'done' },
-    ],
-  };
-
-  const rustRes = runHook('statusline', payload);
-  assert.equal(rustRes.status, 0);
-  assert.match(rustRes.stdout, /2\.5 Pro/);
-  assert.match(rustRes.stdout, /45% left/);
-  assert.match(rustRes.stdout, /main/);
-  assert.match(rustRes.stdout, /⌖ scout/);
-  assert.doesNotMatch(rustRes.stdout, /smith|\/compact/);
-});
-
-test('native statusline accepts Claude effort and rate limits', { skip: !fs.existsSync(BIN) }, () => {
-  const result = runHook('statusline', {
-    model: { display_name: 'Opus' },
-    effort: { level: 'high' },
-    context_window: { remaining_percentage: 10, used_percentage: 90 },
-    rate_limits: { five_hour: { used_percentage: 16 }, seven_day: { used_percentage: 35 } },
-  });
-  assert.equal(result.status, 0);
-  for (const text of ['Oathbound', 'Opus', '(high)', '10% left', '84% left', '65% left', '/compact']) {
-    assert.ok(result.stdout.includes(text), text);
-  }
-});
-
-test('native statusline shows session cost, duration, lines and tokens', { skip: !fs.existsSync(BIN) }, () => {
-  const result = runHook('statusline', {
-    model: { display_name: 'Opus' },
-    context_window: { remaining_percentage: 60, total_input_tokens: 15500, total_output_tokens: 1200 },
-    cost: { total_cost_usd: 0.01234, total_duration_ms: 4500000, total_lines_added: 156, total_lines_removed: 23 },
-  });
-  assert.equal(result.status, 0);
-  for (const text of ['0.01', '1h15m', '+156', '-23', '15.5k', '1.2k']) {
-    assert.ok(result.stdout.includes(text), text);
-  }
 });

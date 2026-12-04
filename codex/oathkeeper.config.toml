@@ -209,6 +209,3 @@ Use `decision` for a user choice, `risk` for uncertainty affecting the result, a
 
 Carry only unresolved items into PENDING. Put completed work under RESULT or VALIDATIONS. Order PENDING by dependency and label dependent items `after P01`. Report actual coverage. For a validation that did not run, mark it `SKIP` and give the reason.
 '''
-
-[tui]
-status_line = ["project-name", "git-branch", "model-with-reasoning", "context-remaining", "five-hour-limit"]

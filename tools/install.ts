@@ -68,7 +68,6 @@ interface InstallOptions {
   global?: boolean;
   runner?: 'all' | 'claude' | 'agy' | 'codex';
   upgrade?: boolean;
-  statusline?: boolean;
   auditDocs?: boolean;
   dedupeSkills?: boolean;
   hooksOnly?: boolean;
@@ -83,7 +82,6 @@ function parseArgs(args: string[]): InstallOptions {
   const options: InstallOptions = {
     runner: 'all',
     upgrade: false,
-    statusline: false,
     auditDocs: false,
     dedupeSkills: true,
     hooksOnly: false,
@@ -119,8 +117,6 @@ function parseArgs(args: string[]): InstallOptions {
       options.runner = val as any;
     } else if (arg === '--upgrade') {
       options.upgrade = true;
-    } else if (arg === '--statusline') {
-      options.statusline = true;
     } else if (arg === '--audit-docs') {
       options.auditDocs = true;
     } else if (arg === '--no-dedupe-skills') {
@@ -134,7 +130,7 @@ function parseArgs(args: string[]): InstallOptions {
     } else if (arg === '--prune') {
       options.prune = true;
     } else if (arg === '--help' || arg === '-h') {
-      console.log('Usage: node tools/install.ts [--project <dir> | --global] [--runner <all|claude|agy|codex>] [--upgrade] [--statusline] [--audit-docs] [--no-dedupe-skills] [--hooks-only] [--prune] [--codex-subagent-guard | --codex-session-wide-guard]');
+      console.log('Usage: node tools/install.ts [--project <dir> | --global] [--runner <all|claude|agy|codex>] [--upgrade] [--audit-docs] [--no-dedupe-skills] [--hooks-only] [--prune] [--codex-subagent-guard | --codex-session-wide-guard]');
       process.exit(0);
     } else {
       throw new Error(`Unknown or incomplete option: ${arg}`);
@@ -151,9 +147,6 @@ function parseArgs(args: string[]): InstallOptions {
 
   if (options.global && options.auditDocs) {
     throw new Error('--audit-docs is only available for project installations.');
-  }
-  if (options.global && options.statusline && options.runner !== 'agy') {
-    throw new Error('--statusline is only available for project installations (or --global --runner agy).');
   }
   if (!options.global && options.prune) {
     throw new Error('--prune is only available for global installations.');
@@ -269,7 +262,7 @@ function migrateLegacyOathboundHooks(
   return { changed: true, config: { ...config, hooks: nextHooks } };
 }
 
-function mergeClaudeSettings(existing: any, incoming: any, statuslineCommand?: string): any {
+function mergeClaudeSettings(existing: any, incoming: any): any {
   const result = { ...(existing || {}) };
 
   // Permissions merge
@@ -289,15 +282,6 @@ function mergeClaudeSettings(existing: any, incoming: any, statuslineCommand?: s
     ...(result.skillOverrides || {}),
     ...(incoming?.skillOverrides || {})
   };
-
-  // statusLine
-  if (statuslineCommand && !Object.hasOwn(result, 'statusLine')) {
-    result.statusLine = {
-      type: 'command',
-      command: statuslineCommand,
-      padding: 0
-    };
-  }
 
   return result;
 }
@@ -445,9 +429,6 @@ function install(options: InstallOptions) {
   }
   if (isGlobal && options.auditDocs) {
     throw new Error('--audit-docs is only available for project installations.');
-  }
-  if (isGlobal && options.statusline && runner !== 'agy') {
-    throw new Error('--statusline is only available for project installations (or --global --runner agy).');
   }
 
   const sourceRoot = path.resolve(options.sourceRoot || path.join(__dirname, '..'));
@@ -737,10 +718,7 @@ function install(options: InstallOptions) {
       }
       const destSettingsPath = path.join(targetRoot, '.claude', 'settings.json');
       const existingSettings: any = readExistingJson(destSettingsPath, {});
-      const statuslineCommand = options.statusline
-        ? `"${claudeHookPath}/${hookDir}/${nativeBinName}" statusline`
-        : undefined;
-      const mergedClaude = mergeClaudeSettings(existingSettings, incomingSettings, statuslineCommand);
+      const mergedClaude = mergeClaudeSettings(existingSettings, incomingSettings);
 
       plannedFiles.set('.claude/settings.json', {
         content: JSON.stringify(mergedClaude, null, 2) + '\n',
@@ -801,24 +779,6 @@ function install(options: InstallOptions) {
       ]));
       plannedFiles.set('.agents/skills.json', {
         content: JSON.stringify(existingAgentsSkills, null, 2) + '\n',
-        isMerge: true
-      });
-    }
-    if (isGlobal && options.statusline) {
-      const nativeHookSrc = findNativeHookBinary(sourceRoot);
-      const nativeBinName = nativeHookBinName();
-      plannedFiles.set(`.gemini/antigravity-cli/${nativeBinName}`, { content: fs.readFileSync(nativeHookSrc) });
-      const destAgySettingsPath = path.join(targetRoot, '.gemini', 'antigravity-cli', 'settings.json');
-      const existingAgySettings: any = readExistingJson(destAgySettingsPath, {});
-      if (!Object.hasOwn(existingAgySettings, 'statusLine')) {
-        existingAgySettings.statusLine = {
-          type: 'command',
-          command: `"${targetPosix}/.gemini/antigravity-cli/${nativeBinName}" statusline`,
-          padding: 0
-        };
-      }
-      plannedFiles.set('.gemini/antigravity-cli/settings.json', {
-        content: JSON.stringify(existingAgySettings, null, 2) + '\n',
         isMerge: true
       });
     }
