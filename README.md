@@ -111,9 +111,6 @@ Run authorized actions blocked by the guard in an external terminal.
 
 ### Oathbound status lines
 
-<img src="assets/logo.svg" width="24" height="24" alt="Oathbound">
-<img src="assets/witness.svg" width="24" height="24" alt="Witness">
-
 #### Codex CLI
 
 Launch with `codex -p oathkeeper` to see the project, Git branch, model with reasoning effort, remaining context, and primary usage limit when available. Codex renders the footer using its built-in text fields.
