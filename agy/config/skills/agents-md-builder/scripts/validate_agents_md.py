@@ -22,6 +22,11 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ),
 ]
 
+DYNAMIC_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("shell_substitution", re.compile(r"\$\((?:date|git)\b")),
+    ("volatile_metadata", re.compile(r"(?im)^\s*(?:last updated|current branch|commit hash)\s*:")),
+]
+
 PATH_TOKEN_RE = re.compile(r"`([^`\n]+)`")
 
 
@@ -32,7 +37,9 @@ def extract_candidate_paths(text: str) -> list[str]:
         token = token.strip()
         if not token or " " in token or "..." in token or "*" in token:
             continue
-        if token.startswith(("http://", "https://", "-", "--", "$", "<")):
+        if token.startswith(("http://", "https://", "-", "--", "$", "<", "\\")):
+            continue
+        if any(ch in token for ch in "<>[]{}|"):
             continue
         if "/" not in token and "\\" not in token:
             continue
@@ -73,6 +80,11 @@ def validate_agents_md(
         for idx, line in enumerate(lines, start=1):
             if pattern.search(line):
                 errors.append(f"Possível segredo ({name}) na linha {idx}.")
+
+    for name, pattern in DYNAMIC_PATTERNS:
+        for idx, line in enumerate(lines, start=1):
+            if pattern.search(line):
+                warnings.append(f"Possível conteúdo dinâmico ({name}) na linha {idx} — prejudica prompt caching.")
 
     missing_paths: list[str] = []
     for cand in extract_candidate_paths(content):

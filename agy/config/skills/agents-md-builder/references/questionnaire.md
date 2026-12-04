@@ -16,11 +16,12 @@ Pule o que já foi descoberto na Fase 0. `"não sei"` / `"nenhuma"` é resposta 
 11. **Meta**: idioma do arquivo, orçamento de linhas (padrão 60).
 
 ## Regras de escrita (Fase 3)
+- Prefixo 100% estático: sem timestamps, branch atual, hash de commit ou status dinâmico (preserva _prompt caching_).
 - Imperativo, curto, uma ideia por bullet.
-- Comandos exatos, copiáveis, com flags; inclua um comando para validar **um arquivo/teste** (feedback barato).
-- Ponteiros (`caminho/arquivo`) em vez de trechos de código copiados, que envelhecem.
+- Comandos exatos, copiáveis, testados e com flags; inclua um comando para validar **um arquivo/teste** (feedback barato).
+- Ponteiros (`caminho/arquivo`) verificados no repositório em vez de trechos de código ou esquemas copiados.
 - Fluxos multi-etapa como lista numerada; decisões `"se X, faça Y"` como bullets curtos.
-- Nada de: visão geral longa, árvore de diretórios, guia de estilo que o linter já cobre, segredos, instruções ou nomes de ferramentas de um único harness.
+- Nada de: visão geral longa, árvore de diretórios, guia de estilo que o linter já cobre, trechos/mocks de código, instruções cognitivas genéricas (_"pense passo a passo"_), setup único de desenvolvedor já documentado no README, segredos ou nomes de ferramentas de um único harness.
 
 ## Modelo de `AGENTS.md`
 Omita seções vazias:
@@ -29,23 +30,21 @@ Omita seções vazias:
 # <Projeto>
 <1–2 linhas: o que é + stack, só se não óbvio>
 
-## Comandos
-- Setup: `...`
+## Comandos de verificação
 - Teste de um arquivo: `...`
 - Testes (tudo): `...`
 - Lint/typecheck: `...`
+- Build: `...`
 
-## Convenções (apenas desvios do padrão)
-- ...
+## Mapa do repositório (ler sob demanda)
+- <tema/módulo>: `docs/...` — quando ler
 
-## Limites
+## Restrições e armadilhas
 - Sempre: ...
 - Pergunte antes: ...
 - Nunca: ...
+- Armadilha: ...
 
-## Armadilhas
-- ...
-
-## Mais contexto (ler sob demanda)
-- <tema>: `docs/...` — quando ler
+## Portão de conclusão
+- Antes de concluir, rode `...` e relate apenas validações realmente executadas.
 ```

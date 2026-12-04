@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.96] - 2026-12-04
+
+- Audits and restructures `AGENTS.md` into the 4-block layout (verification commands, progressive-disclosure repository map, constraints/pitfalls, and completion gate), fixing stale `.agents/skills/` and `.gitattributes` drift.
+- Updates `agy/config/skills/agents-md-builder` (`SKILL.md`, `references/questionnaire.md`, and `scripts/validate_agents_md.py`) to enforce a static prefix for prompt caching, drift detection, negative filtering, the 4-block template, and dynamic-content/escape-literal validation fixes.
+
 ## [0.50.0-alpha.95] - 2026-12-04
 
 - Removes custom terminal footer rendering, the Codex MCP footer provider, icon font assets, and related installer and setup surfaces.
