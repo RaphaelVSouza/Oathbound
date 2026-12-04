@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.94] - 2026-12-04
+
+- Fixes the Antigravity `scholar` prompt: it has no URL-fetch tool (`read_file` is local-only and the custom-agent registry exposes none), so it no longer tells the agent to read pages or `llms.txt`. Sources must cite the canonical URL and be marked `search snippet only, page not read` instead of `vertexaisearch` grounding redirects, and `CONFIDENCE` is never HIGH.
+
 ## [0.50.0-alpha.93] - 2026-11-30
 
 - Removes `list_permissions` and `swarm` from Antigravity `oathkeeper` frontmatter `tools:` so executor construction no longer fails on tools absent from the custom-agent component registry.
