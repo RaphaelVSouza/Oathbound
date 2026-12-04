@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { selectSkillFiles } = require('./skill-selection.cjs');
+const { selectSkillFiles, parseSkillList, resolveExcludedSkills } = require('./skill-selection.cjs');
 
 const source = path.resolve(__dirname, '..');
 
@@ -17,10 +17,11 @@ function* walkSkillFiles(dir) {
   }
 }
 
-function copySkillsFromDir(skillsSrc, runner, destDir) {
+function copySkillsFromDir(skillsSrc, runner, destDir, excluded = new Set()) {
   if (!fs.existsSync(skillsSrc)) return;
   for (const entry of fs.readdirSync(skillsSrc, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
+    if (excluded.has(entry.name)) continue;
     const skillSrc = path.join(skillsSrc, entry.name);
     const skillDest = path.join(destDir, entry.name);
     for (const { full, rel } of selectSkillFiles(skillSrc, runner, walkSkillFiles(skillSrc))) {
@@ -37,11 +38,21 @@ const RUNNER_EXCLUSIVE_SKILL_DIRS = {
   codex: ['codex', 'skills'],
 };
 
-function copySkillsForRunner(runner, destDir, sourceRoot = source) {
-  copySkillsFromDir(path.join(sourceRoot, 'skills'), runner, destDir);
+function copySkillsForRunner(runner, destDir, sourceRoot = source, options = {}) {
+  const { excluded } = resolveExcludedSkills({
+    runner,
+    sourceRoot,
+    homeDir: options.homeDir,
+    projectRoot: options.projectRoot,
+    excludeSkills: options.excludeSkills,
+    includeSkills: options.includeSkills,
+    keepRedundantSkills: options.keepRedundantSkills,
+    disableBuiltins: options.disableBuiltins,
+  });
+  copySkillsFromDir(path.join(sourceRoot, 'skills'), runner, destDir, excluded);
   const exclusiveParts = RUNNER_EXCLUSIVE_SKILL_DIRS[runner];
   if (exclusiveParts) {
-    copySkillsFromDir(path.join(sourceRoot, ...exclusiveParts), runner, destDir);
+    copySkillsFromDir(path.join(sourceRoot, ...exclusiveParts), runner, destDir, excluded);
   }
 }
 
@@ -86,9 +97,9 @@ function createPackageContext(out) {
   };
 }
 
-function writeClaudePackage(ctx, nativeBin) {
+function writeClaudePackage(ctx, nativeBin, options) {
   const { out, copy, write, readJson, loadManifest } = ctx;
-  copySkillsForRunner('claude', path.join(out, 'skills'));
+  copySkillsForRunner('claude', path.join(out, 'skills'), source, options);
   write('.claude-plugin/plugin.json', loadManifest('.claude-plugin/plugin.json'));
   write('.claude-plugin/marketplace.json', readJson('.claude-plugin/marketplace.json'));
   copy('claude/agents', 'agents');
@@ -103,20 +114,20 @@ function writeClaudePackage(ctx, nativeBin) {
   fs.chmodSync(nativeDest, 0o755);
 }
 
-function writeAgyPackage(ctx) {
+function writeAgyPackage(ctx, _input, options) {
   const { out, copy, write, loadManifest } = ctx;
-  copySkillsForRunner('agy', path.join(out, 'skills'));
+  copySkillsForRunner('agy', path.join(out, 'skills'), source, options);
   write('.antigravity-plugin/plugin.json', loadManifest('.antigravity-plugin/plugin.json'));
   copy('agy/config/agents', 'agents');
   copy('assets', 'assets');
 }
 
-function writeCodexPackage(ctx) {
+function writeCodexPackage(ctx, _input, options) {
   const { out, copy, write, readJson, loadManifest } = ctx;
   write('plugins/oathbound/plugin.json', loadManifest('codex/plugin.json'));
   copy('codex/mcp-env.json', 'plugins/oathbound/.codex-plugin/plugin.json');
   copy('assets/logo.svg', 'plugins/oathbound/assets/logo.svg');
-  copySkillsForRunner('codex', path.join(out, 'plugins/oathbound/skills'));
+  copySkillsForRunner('codex', path.join(out, 'plugins/oathbound/skills'), source, options);
   copy('codex/oathkeeper.config.toml', 'setup/oathkeeper.config.toml');
   copy('codex/agents', 'setup/agents');
   copy('codex/hooks.json', 'setup/hooks.json');
@@ -131,9 +142,9 @@ const HOST_PACKAGES = new Map([
   ['codex', { write: writeCodexPackage }],
 ]);
 
-function buildPlugin(runner, destination) {
+function buildPlugin(runner, destination, options = {}) {
   if (!HOST_PACKAGES.has(runner) || !destination) {
-    throw new Error('Usage: node tools/build-plugin.cjs <claude|agy|codex> <new-directory>');
+    throw new Error('Usage: node tools/build-plugin.cjs <claude|agy|codex> <new-directory> [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--home <dir>]');
   }
   const out = path.resolve(destination);
   const parent = fs.realpathSync(path.dirname(out));
@@ -144,12 +155,43 @@ function buildPlugin(runner, destination) {
   const host = HOST_PACKAGES.get(runner);
   const input = host.preflight ? host.preflight() : undefined;
   fs.mkdirSync(out, { recursive: false });
-  host.write(createPackageContext(out), input);
+  host.write(createPackageContext(out), input, options);
   return out;
 }
 
+function parseBuildCliArgs(argv) {
+  const [runner, destination, ...rest] = argv;
+  const options = {};
+  for (let i = 0; i < rest.length; i += 1) {
+    const arg = rest[i];
+    if (arg === '--exclude-skills' || arg.startsWith('--exclude-skills=')) {
+      const value = arg.includes('=') ? arg.split('=').slice(1).join('=') : rest[++i];
+      if (!value) throw new Error('Missing value for --exclude-skills');
+      options.excludeSkills = [...(options.excludeSkills || []), ...parseSkillList(value)];
+    } else if (arg === '--include-skills' || arg.startsWith('--include-skills=')) {
+      const value = arg.includes('=') ? arg.split('=').slice(1).join('=') : rest[++i];
+      if (!value) throw new Error('Missing value for --include-skills');
+      options.includeSkills = [...(options.includeSkills || []), ...parseSkillList(value)];
+    } else if (arg === '--keep-redundant-skills' || arg === '--no-skip-redundant') {
+      options.keepRedundantSkills = true;
+    } else if (arg === '--disable-builtins') {
+      options.disableBuiltins = true;
+    } else if (arg === '--home' || arg.startsWith('--home=')) {
+      const value = arg.includes('=') ? arg.split('=').slice(1).join('=') : rest[++i];
+      if (!value) throw new Error('Missing value for --home');
+      options.homeDir = path.resolve(value);
+    } else {
+      throw new Error(`Unknown option: ${arg}`);
+    }
+  }
+  return { runner, destination, options };
+}
+
 if (require.main === module) {
-  try { console.log(buildPlugin(process.argv[2], process.argv[3])); }
+  try {
+    const { runner, destination, options } = parseBuildCliArgs(process.argv.slice(2));
+    console.log(buildPlugin(runner, destination, options));
+  }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }
 module.exports = { buildPlugin, findNativeHookBinary, copySkillsForRunner, RUNNER_EXCLUSIVE_SKILL_DIRS };

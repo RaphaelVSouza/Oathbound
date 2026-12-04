@@ -15,6 +15,17 @@ test('upgrade-global parseArgs handles flags and rejects invalid options', () =>
   });
   assert.throws(() => parseArgs(['--runner', 'invalid']), /Unsupported runner/);
   assert.throws(() => parseArgs(['--unknown']), /Unknown or incomplete option/);
+
+  const parsedCustom = parseArgs([
+    '--exclude-skills', 'create-adr',
+    '--include-skills=refactor-safely',
+    '--keep-redundant-skills',
+    '--disable-builtins'
+  ]);
+  assert.deepEqual(parsedCustom.excludeSkills, ['create-adr']);
+  assert.deepEqual(parsedCustom.includeSkills, ['refactor-safely']);
+  assert.equal(parsedCustom.keepRedundantSkills, true);
+  assert.equal(parsedCustom.disableBuiltins, true);
 });
 
 test('upgradeGlobal builds marketplaces, updates installed CLIs, runs install, and prunes old versions', t => {
@@ -122,4 +133,56 @@ test('upgradeGlobal stages real packages from the real builder into a temporary 
   assert.equal(executedCommands.length > 0, true);
   const leftovers = fs.readdirSync(path.join(repoRoot, '.scratch')).filter((name: string) => name.startsWith(`upgrade-global-${process.pid}-`));
   assert.deepEqual(leftovers, []);
+});
+
+test('upgradeGlobal forwards skill customization flags to buildPlugin and install', t => {
+  const sourceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'oathbound-ug-custom-src-'));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'oathbound-ug-custom-home-'));
+  t.after(() => {
+    fs.rmSync(sourceRoot, { recursive: true, force: true });
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+  fs.writeFileSync(path.join(sourceRoot, 'VERSION'), '0.50.0-alpha.96\n');
+
+  const buildCalls: any[] = [];
+  const installCalls: any[] = [];
+  upgradeGlobal(
+    {
+      runner: 'claude',
+      home,
+      sourceRoot,
+      noPrune: true,
+      excludeSkills: ['create-adr'],
+      includeSkills: ['refactor-safely'],
+      keepRedundantSkills: true,
+      disableBuiltins: true
+    },
+    {
+      findNativeHookBinary: () => path.join(sourceRoot, 'native-stub'),
+      buildPlugin: (runner: string, dest: string, opts?: any) => {
+        buildCalls.push({ runner, dest, opts });
+        fs.mkdirSync(dest, { recursive: true });
+        return dest;
+      },
+      resolveCli: () => null,
+      install: (opts: any) => {
+        installCalls.push(opts);
+        return { targetRoot: opts.homeDir, manifest: { files: [] } };
+      }
+    }
+  );
+
+  assert.equal(buildCalls.length, 1);
+  assert.deepEqual(buildCalls[0].opts, {
+    homeDir: home,
+    excludeSkills: ['create-adr'],
+    includeSkills: ['refactor-safely'],
+    keepRedundantSkills: true,
+    disableBuiltins: true
+  });
+  assert.equal(installCalls.length, 1);
+  assert.deepEqual(installCalls[0].excludeSkills, ['create-adr']);
+  assert.deepEqual(installCalls[0].includeSkills, ['refactor-safely']);
+  assert.equal(installCalls[0].keepRedundantSkills, true);
+  assert.equal(installCalls[0].disableBuiltins, true);
 });

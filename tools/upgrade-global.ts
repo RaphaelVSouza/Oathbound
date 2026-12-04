@@ -12,6 +12,7 @@ const { execFileSync } = require('node:child_process');
 const { buildPlugin, findNativeHookBinary } = require('./build-plugin.cjs');
 const { install } = require('./install.ts');
 const { pruneOldVersions } = require('./prune-old-versions.cjs');
+const { parseSkillList } = require('./skill-selection.cjs');
 
 type RunnerName = 'claude' | 'agy' | 'codex';
 type RunnerOption = 'all' | RunnerName;
@@ -22,6 +23,10 @@ interface UpgradeOptions {
   noPrune: boolean;
   home?: string;
   sourceRoot?: string;
+  excludeSkills?: string[];
+  includeSkills?: string[];
+  keepRedundantSkills?: boolean;
+  disableBuiltins?: boolean;
 }
 
 interface CliRunResult {
@@ -32,7 +37,7 @@ interface CliRunResult {
 }
 
 interface UpgradeDeps {
-  buildPlugin?: (runner: RunnerName, destination: string) => string;
+  buildPlugin?: (runner: RunnerName, destination: string, options?: any) => string;
   findNativeHookBinary?: (sourceRoot?: string) => string;
   install?: (options: any) => any;
   pruneOldVersions?: (options: { keep: string; home?: string; apply?: boolean }) => {
@@ -80,8 +85,20 @@ function parseArgs(argv: string[]): UpgradeOptions {
       const value = argv[++i];
       if (!value || value.startsWith('-')) throw new Error('Missing value for --home');
       options.home = path.resolve(value);
+    } else if (arg === '--exclude-skills' || arg.startsWith('--exclude-skills=')) {
+      const value = arg.includes('=') ? arg.slice('--exclude-skills='.length) : argv[++i];
+      if (!value || value.startsWith('-')) throw new Error('Missing value for --exclude-skills');
+      options.excludeSkills = [...(options.excludeSkills || []), ...parseSkillList(value)];
+    } else if (arg === '--include-skills' || arg.startsWith('--include-skills=')) {
+      const value = arg.includes('=') ? arg.slice('--include-skills='.length) : argv[++i];
+      if (!value || value.startsWith('-')) throw new Error('Missing value for --include-skills');
+      options.includeSkills = [...(options.includeSkills || []), ...parseSkillList(value)];
+    } else if (arg === '--keep-redundant-skills' || arg === '--no-skip-redundant') {
+      options.keepRedundantSkills = true;
+    } else if (arg === '--disable-builtins') {
+      options.disableBuiltins = true;
     } else if (arg === '--help' || arg === '-h') {
-      console.log('Usage: node tools/upgrade-global.ts [--runner <all|claude|agy|codex>] [--build-hook] [--no-prune] [--home <dir>]');
+      console.log('Usage: node tools/upgrade-global.ts [--runner <all|claude|agy|codex>] [--build-hook] [--no-prune] [--home <dir>] [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--disable-builtins]');
       process.exit(0);
     } else {
       throw new Error(`Unknown or incomplete option: ${arg}`);
@@ -202,10 +219,16 @@ function upgradeGlobal(options: Partial<UpgradeOptions> = {}, deps: UpgradeDeps 
 
   const pluginStatuses: RunnerPluginStatus[] = [];
 
+  const skillPrefs: Record<string, any> = {};
+  if (options.excludeSkills) skillPrefs.excludeSkills = options.excludeSkills;
+  if (options.includeSkills) skillPrefs.includeSkills = options.includeSkills;
+  if (options.keepRedundantSkills !== undefined) skillPrefs.keepRedundantSkills = options.keepRedundantSkills;
+  if (options.disableBuiltins !== undefined) skillPrefs.disableBuiltins = options.disableBuiltins;
+
   try {
     fs.mkdirSync(stageRoot, { recursive: true });
     for (const r of runners) {
-      buildFn(r, path.join(stageRoot, r));
+      buildFn(r, path.join(stageRoot, r), { homeDir: home, ...skillPrefs });
     }
 
     fs.mkdirSync(path.dirname(marketplaceRoot), { recursive: true });
@@ -238,7 +261,8 @@ function upgradeGlobal(options: Partial<UpgradeOptions> = {}, deps: UpgradeDeps 
       runner: installRunner,
       upgrade: true,
       homeDir: home,
-      sourceRoot
+      sourceRoot,
+      ...skillPrefs
     }));
   }
   if (runners.includes('codex')) {
@@ -247,7 +271,8 @@ function upgradeGlobal(options: Partial<UpgradeOptions> = {}, deps: UpgradeDeps 
       runner: 'codex',
       upgrade: true,
       homeDir: home,
-      sourceRoot
+      sourceRoot,
+      ...skillPrefs
     }));
   }
 

@@ -71,9 +71,15 @@ Supported options:
 - `--upgrade`: Updates an existing installation, displaying the diff.
 - `--audit-docs`: Installs documentation audit configuration.
 - `--no-dedupe-skills`: Disables automatic skill deduplication.
+- `--exclude-skills <list>`: Comma-separated Oathbound skill names to omit during install.
+- `--include-skills <list>`: Comma-separated Oathbound skill names to keep even when marked redundant or excluded.
+- `--keep-redundant-skills`: Keeps Oathbound skills that overlap active CLI built-in/bundled skills.
+- `--disable-builtins`: With `--global`, disables conflicting CLI built-ins in host config (`~/.claude/settings.json` `enabledPlugins`, `~/.codex/config.toml` `[[skills.config]]`) instead of skipping Oathbound skills. Antigravity built-in skills cannot be disabled individually via config files.
 - `--prune`: With `--global`, removes older version directories under `~/.oathbound/` and CLI plugin caches via `prune-old-versions.cjs --apply`. Without `--prune`, `--global --upgrade` prints a hint when removable versions exist.
 
-The installer validates SHA-256 manifests and disables duplicate skills without symlinks.
+By default, Oathbound prefers each CLI's active built-in and bundled skills (`disableBundledSkills` stays unset) and filters overlapping Oathbound skills via [skill-conflicts.json](skill-conflicts.json) (for example, omitting `refactor-safely` on Claude when bundled `/simplify` is active, and `git-commiter` when `commit-commands@claude-plugins-official` is enabled). Persistent per-user and per-runner overrides live in `~/.oathbound/install-config.json` (`excludeSkills`, `includeSkills`, `keepRedundantSkills`, `disableBuiltins`, and `runners.<name>`).
+
+The installer validates SHA-256 manifests and disables duplicate or newly excluded project skills without symlinks (moving loose copies under `_disabled/`).
 The global installer preserves existing instructions, configuration, non-Oathbound hooks and skills; on `--upgrade` it migrates legacy Oathbound `.js` hook commands in `~/.claude/settings.json` and `~/.codex/hooks.json` to the native `oathbound-hook` binary.
 On Windows, the global Codex installer updates existing Oathbound native hook commands in `~/.codex/hooks.json` to use PowerShell's `&` call operator. Review and trust the updated hooks in `/hooks`.
 The installer fills in missing `/hooks` labels for the Oathbound guard, subagent audit hooks and RTK. It updates the default guard label to reflect the selected scope and preserves custom labels. Git denials from the guard identify the matched rule.
@@ -96,7 +102,7 @@ node tools/upgrade-global.ts
 node tools/upgrade-global.ts --runner codex --build-hook
 ```
 
-Options: `--runner <all|claude|agy|codex>` (`all` includes all three CLIs; missing CLIs are skipped), `--build-hook` (runs `cargo build --locked --release` first), `--no-prune`, and `--home <dir>`. Run `/hooks` in Codex CLI afterwards to trust updated `~/.codex/hooks.json`.
+Options: `--runner <all|claude|agy|codex>` (`all` includes all three CLIs; missing CLIs are skipped), `--build-hook` (runs `cargo build --locked --release` first), `--no-prune`, `--home <dir>`, `--exclude-skills <list>`, `--include-skills <list>`, `--keep-redundant-skills`, and `--disable-builtins`. Run `/hooks` in Codex CLI afterwards to trust updated `~/.codex/hooks.json`.
 
 ## Hook Benchmark (`bench-hooks.cjs`)
 
@@ -110,7 +116,7 @@ The default is 25 runs.
 
 ## Plugin Packages (`build-plugin.cjs`)
 
-Create the parent directory and run `node tools/build-plugin.cjs <claude|agy|codex> <destination>`. The destination must be new and inside the repository. The generator does not overwrite existing files and injects the version from `VERSION` into generated manifests. Validate with `claude plugin validate <destination>` or `agy plugin validate <destination>`.
+Create the parent directory and run `node tools/build-plugin.cjs <claude|agy|codex> <destination> [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--home <dir>]`. The destination must be new and inside the repository. The generator does not overwrite existing files, applies [skill-conflicts.json](skill-conflicts.json) and optional `~/.oathbound/install-config.json` filtering, and injects the version from `VERSION` into generated manifests. Validate with `claude plugin validate <destination>` or `agy plugin validate <destination>`.
 
 The `claude` build requires the native hook binary and fails with `Native hook binary not found` when none exists; `agy` and `codex` builds do not use it. Lookup order:
 

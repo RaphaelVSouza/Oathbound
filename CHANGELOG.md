@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.97] - 2026-12-04
+
+- Adds declarative host-redundancy filtering (`tools/skill-conflicts.json`) and per-install customization (`~/.oathbound/install-config.json`, `--exclude-skills`, `--include-skills`, `--keep-redundant-skills`, and opt-in `--global --disable-builtins`) across `tools/skill-selection.cjs`, `tools/build-plugin.cjs`, `tools/install.ts`, and `tools/upgrade-global.ts` per [ADR-0022](docs/adr/0022-customizable-skill-filtering-and-host-redundancy.md).
+- Preserves CLI built-in and bundled skills by default (keeping Claude Code bundled skills active) while skipping redundant Oathbound skills even with different names (`refactor-safely` vs Claude `/simplify`; `git-commiter` when `commit-commands@claude-plugins-official` is enabled).
+
 ## [0.50.0-alpha.96] - 2026-12-04
 
 - Audits and restructures `AGENTS.md` into the 4-block layout (verification commands, progressive-disclosure repository map, constraints/pitfalls, and completion gate), fixing stale `.agents/skills/` and `.gitattributes` drift.

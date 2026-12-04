@@ -144,7 +144,8 @@ test('generates isolated plugins with agents and portable hooks without overwrit
     const out = buildPlugin(runner, path.join(tmp, runner));
     assert.equal(fs.readdirSync(path.join(out, 'agents')).length, 9);
     assert.match(fs.readFileSync(path.join(out, 'agents/witness.md'), 'utf8'), /^name: witness$/m);
-    assert.equal(fs.readdirSync(path.join(out, 'skills')).length, runner === 'agy' ? 15 : 14);
+    assert.equal(fs.readdirSync(path.join(out, 'skills')).length, runner === 'agy' ? 15 : 13);
+    assert.equal(fs.existsSync(path.join(out, 'skills/refactor-safely')), runner !== 'claude');
     const commitSkill = fs.readFileSync(path.join(out, 'skills/git-commiter/SKILL.md'), 'utf8');
     assert.match(commitSkill, /^description: .*when the user asks to commit changes/m);
     assert.doesNotMatch(commitSkill, /^disable-model-invocation:\s*true\s*$/m);
@@ -416,4 +417,36 @@ test('copySkillsForRunner isolates runner-exclusive skill directories across agy
     copySkillsForRunner(runner, dest, sourceRoot);
     assert.deepEqual(fs.readdirSync(dest).sort(), expected);
   }
+});
+
+test('buildPlugin supports host redundancy filtering and per-build skill customization', t => {
+  const tmp = fixtureDir('plugin-custom-skills-');
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const fake = path.join(tmp, 'fake-hook');
+  fs.writeFileSync(fake, 'fake');
+  withNativeBin(t, fake);
+
+  const claudeDefault = buildPlugin('claude', path.join(tmp, 'claude-default'));
+  assert.equal(fs.existsSync(path.join(claudeDefault, 'skills/refactor-safely')), false);
+  assert.equal(fs.existsSync(path.join(claudeDefault, 'skills/git-commiter')), true);
+
+  const claudeKeep = buildPlugin('claude', path.join(tmp, 'claude-keep'), { keepRedundantSkills: true });
+  assert.equal(fs.existsSync(path.join(claudeKeep, 'skills/refactor-safely')), true);
+
+  const claudeInclude = buildPlugin('claude', path.join(tmp, 'claude-include'), {
+    excludeSkills: ['create-adr'],
+    includeSkills: ['refactor-safely']
+  });
+  assert.equal(fs.existsSync(path.join(claudeInclude, 'skills/refactor-safely')), true);
+  assert.equal(fs.existsSync(path.join(claudeInclude, 'skills/create-adr')), false);
+
+  const fakeHome = path.join(tmp, 'fake-home');
+  fs.mkdirSync(path.join(fakeHome, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(fakeHome, '.claude', 'settings.json'), JSON.stringify({
+    disableBundledSkills: true,
+    enabledPlugins: { 'commit-commands@claude-plugins-official': true }
+  }));
+  const claudeHost = buildPlugin('claude', path.join(tmp, 'claude-host'), { homeDir: fakeHome });
+  assert.equal(fs.existsSync(path.join(claudeHost, 'skills/refactor-safely')), true);
+  assert.equal(fs.existsSync(path.join(claudeHost, 'skills/git-commiter')), false);
 });

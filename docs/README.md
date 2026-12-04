@@ -29,10 +29,11 @@ Package policies and architecture:
 - [ADR-0018 — Experimental surfaces and team governance (Proposed)](adr/0018-experimental-surfaces-and-team-governance.md)
 - [ADR-0020 — Use host-specific strategies to build plugin packages (Accepted)](adr/0020-host-package-strategies.md)
 - [ADR-0021 — Delegate independent acceptance verification to Witness (Accepted)](adr/0021-independent-acceptance-verification.md)
+- [ADR-0022 — Customizable skill filtering and host-native preference (Accepted)](adr/0022-customizable-skill-filtering-and-host-redundancy.md)
 
 ## Reusable Prompts
 
 - [Generic prompt: create a harness-native skill from a spec](prompts/create-skill-from-spec.md)
 - [Target spec: `agents-md-builder`](prompts/agents-md-builder-spec.md)
 
-Links reviewed: 2026-11-28.
+Links reviewed: 2026-12-04.

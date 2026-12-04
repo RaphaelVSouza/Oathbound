@@ -70,6 +70,20 @@ test('parseArgs validates allowed runners and rejects invalid or conflicting opt
 
   const parsedNoDedupe = parseArgs(['--no-dedupe-skills']);
   assert.equal(parsedNoDedupe.dedupeSkills, false);
+
+  const parsedCustom = parseArgs([
+    '--global',
+    '--exclude-skills', 'create-adr,migration',
+    '--include-skills=refactor-safely',
+    '--keep-redundant-skills',
+    '--disable-builtins'
+  ]);
+  assert.deepEqual(parsedCustom.excludeSkills, ['create-adr', 'migration']);
+  assert.deepEqual(parsedCustom.includeSkills, ['refactor-safely']);
+  assert.equal(parsedCustom.keepRedundantSkills, true);
+  assert.equal(parsedCustom.disableBuiltins, true);
+
+  assert.throws(() => parseArgs(['--project', '.', '--disable-builtins']), /--disable-builtins is only available for global installations/);
 });
 
 test('Codex installs eight agents and preserves local edits during upgrade', t => {
@@ -137,11 +151,15 @@ test('global installation includes agents, skills, guards, and manifest without 
     assert.equal(fs.readFileSync(path.join(root, file), 'utf8'), 'local content\n');
   }
   const binName = process.platform === 'win32' ? 'oathbound-hook.exe' : 'oathbound-hook';
-  const skillFileCount = walkAllFiles(path.join(__dirname, '..', 'skills'))
+  const countSkillFiles = (dir: string) => walkAllFiles(dir)
     .filter(f => !/^SKILL\.(claude|agy|codex)\.md$/.test(path.basename(f)) && !f.endsWith(`${path.sep}agents${path.sep}openai.yaml`)).length;
+  const skillFileCount = countSkillFiles(path.join(__dirname, '..', 'skills'));
+  const claudeDefaultSkippedFiles = countSkillFiles(path.join(__dirname, '..', 'skills', 'refactor-safely'));
   const agyExclusiveSkillFileCount = walkAllFiles(path.join(__dirname, '..', 'agy', 'config', 'skills')).length;
   const claudeExclusiveSkillFileCount = walkAllFiles(path.join(__dirname, '..', 'claude', 'skills')).length;
-  assert.equal(walkAllFiles(root).length, settings.length + 18 + 2 + skillFileCount * 2 + agyExclusiveSkillFileCount + claudeExclusiveSkillFileCount + 1);
+  assert.equal(walkAllFiles(root).length, settings.length + 18 + 2 + skillFileCount * 2 - claudeDefaultSkippedFiles + agyExclusiveSkillFileCount + claudeExclusiveSkillFileCount + 1);
+  assert.equal(fs.existsSync(path.join(root, '.claude/skills/refactor-safely')), false);
+  assert.equal(fs.existsSync(path.join(root, '.gemini/config/skills/refactor-safely/SKILL.md')), true);
   assert.deepEqual(
     fs.readFileSync(path.join(root, claudeWorkflow)),
     fs.readFileSync(path.join(__dirname, '..', 'workflows/revisao-arquitetura.js'))
@@ -650,4 +668,84 @@ test('--prune requires --global and removes old versions only when --prune is pa
   assert.equal((withPrune as any).prune.removed.length, 1);
   assert.equal(fs.existsSync(oldCache), false);
   assert.equal(fs.existsSync(newCache), true);
+});
+
+test('install respects install-config.json, host plugins, and project _disabled moves for excluded skills', t => {
+  const home = fixtureDir('oathbound-cfg-home-');
+  const project = fixtureDir('oathbound-cfg-proj-');
+  t.after(() => {
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(project, { recursive: true, force: true });
+  });
+
+  fs.mkdirSync(path.join(home, '.oathbound'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.oathbound', 'install-config.json'), JSON.stringify({
+    excludeSkills: ['incident-postmortem'],
+    runners: {
+      agy: { excludeSkills: ['create-adr'] },
+      claude: { includeSkills: ['refactor-safely'] }
+    }
+  }));
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({
+    enabledPlugins: { 'commit-commands@claude-plugins-official': true }
+  }));
+
+  // Seed loose copies that should move to _disabled when excluded in project mode.
+  const looseClaudeCommit = path.join(project, '.claude', 'skills', 'git-commiter', 'SKILL.md');
+  fs.mkdirSync(path.dirname(looseClaudeCommit), { recursive: true });
+  fs.writeFileSync(looseClaudeCommit, 'local commit skill\n');
+  const looseAgyAdr = path.join(project, '.agents', 'skills', 'create-adr', 'SKILL.md');
+  fs.mkdirSync(path.dirname(looseAgyAdr), { recursive: true });
+  fs.writeFileSync(looseAgyAdr, 'local adr skill\n');
+
+  install({ project, runner: 'all', homeDir: home });
+
+  assert.equal(fs.existsSync(path.join(project, '.claude/skills/refactor-safely/SKILL.md')), true);
+  assert.equal(fs.existsSync(path.join(project, '.claude/skills/git-commiter')), false);
+  assert.equal(fs.existsSync(path.join(project, '.claude/skills/_disabled/git-commiter/SKILL.md')), true);
+  assert.equal(fs.existsSync(path.join(project, '.claude/skills/incident-postmortem')), false);
+  assert.equal(fs.existsSync(path.join(project, '.agents/skills/create-adr')), false);
+  assert.equal(fs.existsSync(path.join(project, '.agents/skills/_disabled/create-adr/SKILL.md')), true);
+  const skillsJson = JSON.parse(fs.readFileSync(path.join(project, '.agents/skills.json'), 'utf8'));
+  assert.ok(skillsJson.exclude.includes('create-adr'));
+  assert.ok(skillsJson.exclude.includes('incident-postmortem'));
+});
+
+test('global --disable-builtins disables conflicting Claude plugins and Codex system skills while preserving local entries', t => {
+  const root = fixtureDir('oathbound-disable-builtins-');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  fs.mkdirSync(path.join(root, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.claude', 'settings.json'), JSON.stringify({
+    model: 'sonnet',
+    enabledPlugins: { 'oathbound@oathbound': true, 'commit-commands@claude-plugins-official': true }
+  }, null, 2) + '\n');
+
+  fs.mkdirSync(path.join(root, '.codex'), { recursive: true });
+  fs.writeFileSync(path.join(root, '.codex', 'config.toml'), [
+    'model = "gpt-6.2-sol"',
+    '',
+    '[[skills.config]]',
+    "path = 'C:\\\\Users\\\\test\\\\.codex\\\\skills\\\\.system\\\\review-agent\\\\SKILL.md'",
+    'enabled = true',
+    '',
+    '[[skills.config]]',
+    "path = 'C:\\\\Users\\\\test\\\\.codex\\\\skills\\\\.system\\\\skill-creator\\\\SKILL.md'",
+    'enabled = true',
+    ''
+  ].join('\n'));
+
+  install({ root, global: true, runner: 'claude', disableBuiltins: true });
+  const claudeSettings = JSON.parse(fs.readFileSync(path.join(root, '.claude', 'settings.json'), 'utf8'));
+  assert.equal(claudeSettings.model, 'sonnet');
+  assert.equal(claudeSettings.enabledPlugins['oathbound@oathbound'], true);
+  assert.equal(claudeSettings.enabledPlugins['commit-commands@claude-plugins-official'], false);
+  assert.equal(claudeSettings.enabledPlugins['code-simplifier@claude-plugins-official'], false);
+  assert.equal(fs.existsSync(path.join(root, '.claude/skills/refactor-safely/SKILL.md')), true);
+
+  install({ root, global: true, runner: 'codex', disableBuiltins: true });
+  const codexToml = fs.readFileSync(path.join(root, '.codex', 'config.toml'), 'utf8');
+  assert.match(codexToml, /review-agent\\\\SKILL\.md'\r?\nenabled = false/);
+  assert.match(codexToml, /skill-creator\\\\SKILL\.md'\r?\nenabled = true/);
 });

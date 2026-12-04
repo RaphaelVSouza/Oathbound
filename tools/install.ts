@@ -17,7 +17,12 @@ const LEGACY_IDS = [
 ];
 
 const ALLOWED_RUNNERS = ['all', 'claude', 'agy', 'codex'];
-const { selectSkillFiles } = require('./skill-selection.cjs');
+const {
+  selectSkillFiles,
+  parseSkillList,
+  loadSkillConflicts,
+  resolveExcludedSkills
+} = require('./skill-selection.cjs');
 
 function sha256(content: Buffer | string): string {
   return crypto.createHash('sha256').update(content).digest('hex');
@@ -73,6 +78,10 @@ interface InstallOptions {
   hooksOnly?: boolean;
   codexSubagentGuard?: boolean;
   prune?: boolean;
+  excludeSkills?: string[];
+  includeSkills?: string[];
+  keepRedundantSkills?: boolean;
+  disableBuiltins?: boolean;
   root?: string;
   homeDir?: string;
   sourceRoot?: string;
@@ -129,8 +138,20 @@ function parseArgs(args: string[]): InstallOptions {
       options.codexSubagentGuard = false;
     } else if (arg === '--prune') {
       options.prune = true;
+    } else if (arg === '--exclude-skills' || arg.startsWith('--exclude-skills=')) {
+      const val = arg.includes('=') ? arg.slice('--exclude-skills='.length) : args[++i];
+      if (!val || val.startsWith('-')) throw new Error('Missing value for --exclude-skills');
+      options.excludeSkills = [...(options.excludeSkills || []), ...parseSkillList(val)];
+    } else if (arg === '--include-skills' || arg.startsWith('--include-skills=')) {
+      const val = arg.includes('=') ? arg.slice('--include-skills='.length) : args[++i];
+      if (!val || val.startsWith('-')) throw new Error('Missing value for --include-skills');
+      options.includeSkills = [...(options.includeSkills || []), ...parseSkillList(val)];
+    } else if (arg === '--keep-redundant-skills' || arg === '--no-skip-redundant') {
+      options.keepRedundantSkills = true;
+    } else if (arg === '--disable-builtins') {
+      options.disableBuiltins = true;
     } else if (arg === '--help' || arg === '-h') {
-      console.log('Usage: node tools/install.ts [--project <dir> | --global] [--runner <all|claude|agy|codex>] [--upgrade] [--audit-docs] [--no-dedupe-skills] [--hooks-only] [--prune] [--codex-subagent-guard | --codex-session-wide-guard]');
+      console.log('Usage: node tools/install.ts [--project <dir> | --global] [--runner <all|claude|agy|codex>] [--upgrade] [--audit-docs] [--no-dedupe-skills] [--hooks-only] [--prune] [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--disable-builtins] [--codex-subagent-guard | --codex-session-wide-guard]');
       process.exit(0);
     } else {
       throw new Error(`Unknown or incomplete option: ${arg}`);
@@ -150,6 +171,9 @@ function parseArgs(args: string[]): InstallOptions {
   }
   if (!options.global && options.prune) {
     throw new Error('--prune is only available for global installations.');
+  }
+  if (!options.global && options.disableBuiltins) {
+    throw new Error('--disable-builtins is only available for global installations.');
   }
 
   if (!projectSpecified && !options.global) {
@@ -410,6 +434,101 @@ function removeLegacyAgyRtkHooks(config: any): void {
   }
 }
 
+function disableClaudeBuiltins(
+  existingSettings: any,
+  targets: { plugins?: string[]; skillOverrides?: Record<string, string> }
+): { changed: boolean; config: any } {
+  const next = { ...(existingSettings || {}) };
+  let changed = false;
+
+  const targetPlugins = Array.isArray(targets?.plugins) ? targets.plugins : [];
+  if (targetPlugins.length > 0) {
+    const enabledPlugins = { ...(next.enabledPlugins || {}) };
+    for (const plugin of targetPlugins) {
+      if (enabledPlugins[plugin] !== false) {
+        enabledPlugins[plugin] = false;
+        changed = true;
+      }
+    }
+    next.enabledPlugins = enabledPlugins;
+  }
+
+  const targetOverrides = targets?.skillOverrides && typeof targets.skillOverrides === 'object'
+    ? Object.entries(targets.skillOverrides)
+    : [];
+  if (targetOverrides.length > 0) {
+    const skillOverrides = { ...(next.skillOverrides || {}) };
+    for (const [skill, mode] of targetOverrides) {
+      if (skillOverrides[skill] !== mode) {
+        skillOverrides[skill] = mode;
+        changed = true;
+      }
+    }
+    next.skillOverrides = skillOverrides;
+  }
+
+  return { changed, config: changed ? next : existingSettings };
+}
+
+function disableCodexSystemSkills(
+  rawToml: string,
+  systemSkills: string[],
+  codexHome: string
+): { changed: boolean; content: string } {
+  if (!Array.isArray(systemSkills) || systemSkills.length === 0) {
+    return { changed: false, content: rawToml };
+  }
+  const eol = rawToml.includes('\r\n') ? '\r\n' : '\n';
+  const lines = rawToml === '' ? [] : rawToml.split(/\r?\n/);
+  const matched = new Set<string>();
+  let changed = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].trim() !== '[[skills.config]]') continue;
+    let end = i + 1;
+    while (end < lines.length && !/^\s*\[/.test(lines[end])) end++;
+
+    const blockLines = lines.slice(i + 1, end);
+    const pathLine = blockLines.find(l => /^\s*path\s*=/.test(l));
+    if (!pathLine) continue;
+
+    const skillMatch = systemSkills.find(skill => {
+      const normalized = pathLine.replace(/\\\\/g, '\\').replace(/\//g, '\\');
+      return normalized.includes(`\\.system\\${skill}\\SKILL.md`);
+    });
+    if (!skillMatch) continue;
+
+    matched.add(skillMatch);
+    const enabledIdx = blockLines.findIndex(l => /^\s*enabled\s*=/.test(l));
+    if (enabledIdx !== -1) {
+      if (blockLines[enabledIdx].trim() !== 'enabled = false') {
+        lines[i + 1 + enabledIdx] = 'enabled = false';
+        changed = true;
+      }
+    } else {
+      lines.splice(i + 1 + blockLines.length, 0, 'enabled = false');
+      changed = true;
+      end += 1;
+    }
+    i = end - 1;
+  }
+
+  const additions: string[] = [];
+  for (const skill of systemSkills) {
+    if (matched.has(skill)) continue;
+    const skillPath = path.join(codexHome, '.codex', 'skills', '.system', skill, 'SKILL.md');
+    additions.push(`[[skills.config]]`, `path = '${skillPath.replace(/'/g, "''")}'`, `enabled = false`);
+    changed = true;
+  }
+
+  if (!changed) return { changed: false, content: rawToml };
+  const base = lines.join(eol).replace(/(\r?\n)+$/, '');
+  const appended = additions.length > 0
+    ? (base ? `${base}${eol}${eol}${additions.join(eol)}` : additions.join(eol))
+    : base;
+  return { changed: true, content: appended + eol };
+}
+
 function moveFolderSafely(srcDir: string, destDir: string): void {
   if (!fs.lstatSync(srcDir, { throwIfNoEntry: false })) return;
   const parent = path.dirname(destDir);
@@ -429,6 +548,9 @@ function install(options: InstallOptions) {
   }
   if (isGlobal && options.auditDocs) {
     throw new Error('--audit-docs is only available for project installations.');
+  }
+  if (!isGlobal && options.disableBuiltins) {
+    throw new Error('--disable-builtins is only available for global installations.');
   }
 
   const sourceRoot = path.resolve(options.sourceRoot || path.join(__dirname, '..'));
@@ -511,6 +633,46 @@ function install(options: InstallOptions) {
   const skipProjectAgySkills = new Set<string>();
   const disabledSkillsForAgy = new Set<string>(['_disabled']);
   const skillMoves: Array<[string, string]> = [];
+
+  const claudeResolution = resolveExcludedSkills({
+    runner: 'claude',
+    sourceRoot,
+    homeDir: userHome,
+    projectRoot: isGlobal ? null : targetRoot,
+    excludeSkills: options.excludeSkills,
+    includeSkills: options.includeSkills,
+    keepRedundantSkills: options.keepRedundantSkills,
+    disableBuiltins: options.disableBuiltins
+  });
+  const agyResolution = resolveExcludedSkills({
+    runner: 'agy',
+    sourceRoot,
+    homeDir: userHome,
+    projectRoot: isGlobal ? null : targetRoot,
+    excludeSkills: options.excludeSkills,
+    includeSkills: options.includeSkills,
+    keepRedundantSkills: options.keepRedundantSkills,
+    disableBuiltins: options.disableBuiltins
+  });
+  const skippedSkills: Record<string, Array<{ skill: string; reason: string }>> = {};
+
+  if (!isGlobal) {
+    if (runner === 'claude' || runner === 'all') {
+      for (const skill of claudeResolution.excluded) {
+        skipProjectClaudeSkills.add(skill);
+        const looseClaude = path.join(targetRoot, '.claude', 'skills', skill);
+        skillMoves.push([looseClaude, path.join(targetRoot, '.claude', 'skills', '_disabled', skill)]);
+      }
+    }
+    if (runner === 'agy' || runner === 'all') {
+      for (const skill of agyResolution.excluded) {
+        skipProjectAgySkills.add(skill);
+        disabledSkillsForAgy.add(skill);
+        const looseAgy = path.join(targetRoot, '.agents', 'skills', skill);
+        skillMoves.push([looseAgy, path.join(targetRoot, '.agents', 'skills', '_disabled', skill)]);
+      }
+    }
+  }
 
   if (dedupeActive && runner !== 'codex') {
     if (!isGlobal) {
@@ -634,6 +796,16 @@ function install(options: InstallOptions) {
     for (const file of fs.readdirSync(agentsDir).filter(file => file.endsWith('.toml'))) {
       plannedFiles.set(`.codex/agents/${file}`, { content: fs.readFileSync(path.join(agentsDir, file)) });
     }
+    if (isGlobal && options.disableBuiltins) {
+      const conflicts = loadSkillConflicts(sourceRoot);
+      const systemSkills = conflicts?.runners?.codex?.builtinDisableTargets?.systemSkills || [];
+      const codexConfigPath = path.join(targetRoot, '.codex', 'config.toml');
+      const existingToml = fs.existsSync(codexConfigPath) ? fs.readFileSync(codexConfigPath, 'utf8') : '';
+      const updatedToml = disableCodexSystemSkills(existingToml, systemSkills, targetRoot);
+      if (updatedToml.changed) {
+        plannedFiles.set('.codex/config.toml', { content: updatedToml.content, isMerge: true });
+      }
+    }
   }
 
   // --- Runner Claude ---
@@ -673,6 +845,13 @@ function install(options: InstallOptions) {
         [claudeExclusiveSkillsDir, availableClaudeExclusiveSkills],
       ] as Array<[string, string[]]>) {
         for (const skill of skillList) {
+          if (claudeResolution.excluded.has(skill)) {
+            (skippedSkills.claude ||= []).push({
+              skill,
+              reason: claudeResolution.reasons.get(skill) || 'excluded'
+            });
+            continue;
+          }
           if (!isGlobal && skipProjectClaudeSkills.has(skill)) continue;
           const skillDir = path.join(baseDir, skill);
           for (const { rel, full } of selectSkillFiles(skillDir, 'claude', walkFiles(skillDir))) {
@@ -681,28 +860,50 @@ function install(options: InstallOptions) {
         }
       }
     }
-    if (isGlobal && options.upgrade) {
+    if (isGlobal && (options.upgrade || options.disableBuiltins)) {
       const destSettingsPath = path.join(targetRoot, '.claude', 'settings.json');
+      let existingSettings: any = {};
+      let settingsReadable = true;
       if (fs.existsSync(destSettingsPath)) {
         const raw = fs.readFileSync(destSettingsPath, 'utf8').trim();
-        let existingSettings: any = null;
         if (raw.startsWith('{')) {
-          try { existingSettings = JSON.parse(raw); } catch (_) { existingSettings = null; }
+          try { existingSettings = JSON.parse(raw); } catch (_) { settingsReadable = false; }
+        } else if (raw !== '') {
+          settingsReadable = false;
         }
-        if (existingSettings) {
+      } else if (!options.disableBuiltins) {
+        settingsReadable = false;
+      }
+      if (settingsReadable) {
+        let nextSettings = existingSettings;
+        let settingsChanged = false;
+        if (options.upgrade && fs.existsSync(destSettingsPath)) {
           const hookCmd = `"${claudeHookPath}/${hookDir}/${nativeBinName}"`;
-          const migrated = migrateLegacyOathboundHooks(existingSettings, {
+          const migrated = migrateLegacyOathboundHooks(nextSettings, {
             'agent-audit': `${hookCmd} agent-audit`,
             'readonly-guard': `${hookCmd} readonly-guard`,
             'read-size-guard': `${hookCmd} read-size-guard`,
             'destructive-guard': `${hookCmd} destructive-guard`
           });
           if (migrated.changed) {
-            plannedFiles.set('.claude/settings.json', {
-              content: JSON.stringify(migrated.config, null, 2) + '\n',
-              isMerge: true
-            });
+            nextSettings = migrated.config;
+            settingsChanged = true;
           }
+        }
+        if (options.disableBuiltins) {
+          const conflicts = loadSkillConflicts(sourceRoot);
+          const targets = conflicts?.runners?.claude?.builtinDisableTargets || {};
+          const disabled = disableClaudeBuiltins(nextSettings, targets);
+          if (disabled.changed) {
+            nextSettings = disabled.config;
+            settingsChanged = true;
+          }
+        }
+        if (settingsChanged) {
+          plannedFiles.set('.claude/settings.json', {
+            content: JSON.stringify(nextSettings, null, 2) + '\n',
+            isMerge: true
+          });
         }
       }
     }
@@ -749,6 +950,13 @@ function install(options: InstallOptions) {
         [agyExclusiveSkillsDir, availableAgyExclusiveSkills],
       ] as Array<[string, string[]]>) {
         for (const skill of skillList) {
+          if (agyResolution.excluded.has(skill)) {
+            (skippedSkills.agy ||= []).push({
+              skill,
+              reason: agyResolution.reasons.get(skill) || 'excluded'
+            });
+            continue;
+          }
           if (!isGlobal && skipProjectAgySkills.has(skill)) continue;
           const skillDir = path.join(baseDir, skill);
           for (const { rel, full } of selectSkillFiles(skillDir, 'agy', walkFiles(skillDir))) {
@@ -869,6 +1077,7 @@ function install(options: InstallOptions) {
     manifestPath: manifestFullPath,
     manifest: manifestData,
     installedFiles,
+    ...(Object.keys(skippedSkills).length > 0 ? { skippedSkills } : {}),
     ...(pruneResult ? { prune: pruneResult } : {})
   };
 }
@@ -879,6 +1088,14 @@ if (require.main === module) {
     const result = install(options);
     console.log(`Oathbound successfully installed in: ${result.targetRoot}`);
     console.log(`Manifest generated at: ${result.manifestPath}`);
+    if (result.skippedSkills) {
+      for (const [r, list] of Object.entries(result.skippedSkills)) {
+        console.log(`Skipped redundant/excluded skills (${r}): ${list.map(item => item.skill).join(', ')}`);
+      }
+    }
+    if (options.global && options.disableBuiltins && (options.runner === 'all' || options.runner === 'agy')) {
+      console.log('Note: Antigravity built-in skills cannot be disabled individually via config files.');
+    }
     if (options.global && options.runner === 'codex') {
       console.log('Codex hooks updated in .codex/hooks.json. Run /hooks in Codex CLI to trust them.');
     }

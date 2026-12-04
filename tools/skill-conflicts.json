@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "runners": {
+    "claude": {
+      "redundantSkills": {
+        "refactor-safely": {
+          "hostSkill": "simplify",
+          "kind": "bundled",
+          "reason": "Claude Code bundled /simplify handles code simplification and reuse without altering behavior."
+        },
+        "git-commiter": {
+          "hostSkill": "commit-commands@claude-plugins-official",
+          "kind": "plugin",
+          "reason": "commit-commands@claude-plugins-official handles git commit, push, and PR workflows."
+        }
+      },
+      "builtinDisableTargets": {
+        "plugins": [
+          "commit-commands@claude-plugins-official",
+          "code-simplifier@claude-plugins-official",
+          "code-review@claude-plugins-official",
+          "pr-review-toolkit@claude-plugins-official"
+        ],
+        "skillOverrides": {}
+      }
+    },
+    "codex": {
+      "redundantSkills": {},
+      "builtinDisableTargets": {
+        "systemSkills": [
+          "review-agent"
+        ]
+      }
+    },
+    "agy": {
+      "redundantSkills": {},
+      "builtinDisableTargets": {
+        "plugins": []
+      }
+    }
+  }
+}
