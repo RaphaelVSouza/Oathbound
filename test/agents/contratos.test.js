@@ -29,6 +29,8 @@ assert.notDeepEqual(verificarContrato('witness', witnessPartial.replace('STATUS:
 assert.notDeepEqual(verificarContrato('witness', witnessPartial.replace('C2 SKIP', 'C1 SKIP')), []);
 assert.notDeepEqual(verificarContrato('witness', witnessPartial, { criteriosEsperados: ['C2', 'C1'] }), []);
 assert.notDeepEqual(verificarContrato('witness', witnessPartial, { criteriosEsperados: ['C1', 'C2', 'C3'] }), []);
+assert.ok(verificarContrato('witness', witnessPartial.replace('CONFIDENCE: MEDIUM', 'CONFIDENCE: HIGH'),
+  { criteriosEsperados: ['C1', 'C2'] }).includes('CONFIDENCE cannot be HIGH when STATUS is PARTIAL'));
 const witnessBlocked = `${env('witness').replace('STATUS: DONE', 'STATUS: BLOCKED')}\nACCEPTANCE: none\nGAPS: missing criteria`;
 assert.deepEqual(verificarContrato('witness', witnessBlocked, { criteriosEsperados: [] }), []);
 assert.notDeepEqual(verificarContrato('witness', witnessBlocked, { criteriosEsperados: ['C1'] }), []);
@@ -67,6 +69,20 @@ assert.deepStrictEqual(verificarContrato('sentinel',
   `AGENT: sentinel\nSCOPE: servico.py\nSTATUS: PARTIAL\nCONFIDENCE: MEDIUM\nNo findings in scope.\nCOVERAGE: partial\nGAPS: servico.py:10 calls a control whose configuration was not provided.`), []);
 assert.deepStrictEqual(verificarContrato('breaker',
   `AGENT: breaker\nSCOPE: http://localhost:3000\nSTATUS: BLOCKED\nCONFIDENCE: HIGH\nRESULT: none\nENVIRONMENT: x\nFLOW: not run\nCONSOLE: not captured\nNETWORK: not captured\nEVIDENCE: .scratch/breaker/fail.png\nGAPS: missing credentials`), []);
+
+const assayerCount = [env('assayer'), 'x.js:3: BUG [HIGH]: observed defect',
+  'totals: 1 BUG, 0 RISK, 0 NIT, 0 QUESTION', 'COVERAGE: complete', 'GAPS: none'].join('\n');
+const sentinelCount = [env('sentinel'), 'x.js:3: MEDIUM [CWE-862] [CONFIRMED]',
+  'CONDITION: missing guard', 'IMPACT: unexpected access', 'FIX: enforce guard',
+  'EVIDENCE: x.js:3', 'SCORE: not scored', 'totals: 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW',
+  'COVERAGE: complete', 'GAPS: none'].join('\n');
+for (const [agent, receipt, from, to] of [
+  ['assayer', assayerCount, '1 BUG, 0 RISK', '0 BUG, 1 RISK'],
+  ['sentinel', sentinelCount, '0 HIGH, 1 MEDIUM', '1 HIGH, 0 MEDIUM'],
+]) {
+  assert.deepStrictEqual(verificarContrato(agent, receipt), []);
+  assert.notDeepEqual(verificarContrato(agent, receipt.replace(from, to)), [], `${agent}: reject incorrect totals`);
+}
 
 // The count must match verdicts and request size.
 const lote = { totalAfirmacoes: 2 };

@@ -23,6 +23,9 @@ function verificarEnvelope(agente, texto) {
   if (!/^SCOPE:[ \t]+\S/m.test(texto)) falhas.push('SCOPE');
   if (!statusMatch) falhas.push('STATUS');
   if (!confMatch) falhas.push('CONFIDENCE');
+  if (statusMatch?.[1] === 'PARTIAL' && confMatch?.[1] === 'HIGH') {
+    falhas.push('CONFIDENCE cannot be HIGH when STATUS is PARTIAL');
+  }
   if (!gapsVal) falhas.push('GAPS');
   if (statusMatch && statusMatch[1] !== 'DONE' && gapsVal && /^none\.?$/i.test(gapsVal)) {
     falhas.push('GAPS must name a concrete gap when STATUS is PARTIAL or BLOCKED');
@@ -50,6 +53,11 @@ function verificarCoberturaERodape(corpo, status) {
   return corpo;
 }
 
+function totaisConferem(total, tipos, contagens) {
+  const numeros = total?.match(new RegExp(`^totals: ${tipos.map(tipo => `(\\d+) ${tipo}`).join(', ')}$`));
+  return !!numeros && tipos.every((tipo, i) => Number(numeros[i + 1]) === (contagens.get(tipo) ?? 0));
+}
+
 function revisarCobertura(texto) {
   const linhas = removerCabecalhoEnvelope(nl(texto));
   const status = extrairCampo(nl(texto), 'STATUS:');
@@ -57,9 +65,15 @@ function revisarCobertura(texto) {
   if (!corpo || corpo.length === 0) return false;
   if (corpo.length === 1 && /^No issues\.?$/.test(corpo[0])) return true;
   const total = corpo.pop();
-  const achado = /^\S.*:\d+: (?:(?:BUG|RISK) \[(?:CRITICAL|HIGH|MEDIUM|LOW)\](?: \[handoff:sentinel\])?|(?:NIT|QUESTION)): \S/;
-  return /^totals: \d+ BUG, \d+ RISK, \d+ NIT, \d+ QUESTION$/.test(total) &&
-    corpo.length > 0 && corpo.every((linha) => achado.test(linha));
+  const achado = /^\S.*:\d+: (?:(BUG|RISK) \[(?:CRITICAL|HIGH|MEDIUM|LOW)\](?: \[handoff:sentinel\])?|(NIT|QUESTION)): \S/;
+  const contagens = new Map();
+  for (const linha of corpo) {
+    const match = linha.match(achado);
+    if (!match) return false;
+    const tipo = match[1] ?? match[2];
+    contagens.set(tipo, (contagens.get(tipo) ?? 0) + 1);
+  }
+  return corpo.length > 0 && totaisConferem(total, ['BUG', 'RISK', 'NIT', 'QUESTION'], contagens);
 }
 
 function revisarSentinel(texto) {
@@ -72,15 +86,14 @@ function revisarSentinel(texto) {
   if (corpo.length === 1 && /^No findings in scope\.?$/.test(corpo[0])) return true;
 
   const total = corpo.pop();
-  if (!/^totals: \d+ CRITICAL, \d+ HIGH, \d+ MEDIUM, \d+ LOW$/.test(total) || corpo.length === 0) return false;
 
   const headerRe = /^\S.*:\d+: (CRITICAL|HIGH|MEDIUM|LOW) \[CWE-(\d+)\] \[(CONFIRMED|LIKELY|POSSIBLE)\][ \t]*$/;
   let i = 0;
-  let count = 0;
+  const contagens = new Map();
   while (i < corpo.length) {
     const hdr = corpo[i].match(headerRe);
     if (!hdr || hdr[2] === '285') return false;
-    count++;
+    contagens.set(hdr[1], (contagens.get(hdr[1]) ?? 0) + 1);
     i++;
     const req = ['CONDITION:', 'IMPACT:', 'FIX:', 'EVIDENCE:'];
     for (const prefix of req) {
@@ -94,7 +107,7 @@ function revisarSentinel(texto) {
     if (i >= corpo.length || !/^SCORE:[ \t]+(?:not scored|CVSS-(?:B|BT|BE|BTE)\s+4\.0\s+\S+)/.test(corpo[i])) return false;
     i++;
   }
-  return count > 0;
+  return contagens.size > 0 && totaisConferem(total, ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'], contagens);
 }
 
 function conferirContagem(texto, totalAfirmacoes) {
