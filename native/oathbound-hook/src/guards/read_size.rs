@@ -151,12 +151,15 @@ fn avaliar_read(input: Option<&Value>) -> Option<String> {
     if is_image_path(input) {
         return None;
     }
-    let limit = input.and_then(|v| v.get("limit")).and_then(|v| v.as_i64());
-    match limit {
+    let limit = input.and_then(|v| v.get("limit"));
+    match limit.and_then(Value::as_i64) {
         Some(n) if n > MAX_LINHAS => {
             Some(format!("Read with limit {n} > {MAX_LINHAS}. Split the read"))
         }
         Some(n) if n > 0 => None,
+        _ if limit.is_some() => Some(format!(
+            "Read limit must be an integer from 1 to {MAX_LINHAS}. Use offset to select the next slice"
+        )),
         _ => Some(format!("Read without limit. Pass offset and limit <= {MAX_LINHAS}")),
     }
 }
@@ -179,6 +182,17 @@ pub fn avaliar(payload: &Value) -> Option<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn read_denial_explains_how_to_correct_invalid_limit() {
+        let missing = json!({"file_path": "a.md"});
+        assert!(avaliar_read(Some(&missing)).unwrap().contains("without limit"));
+        for limit in [json!(0), json!(-1), json!("10"), json!(1.5), Value::Null] {
+            let input = json!({"file_path": "a.md", "limit": limit});
+            let message = avaliar_read(Some(&input)).unwrap();
+            assert_eq!(message, "Read limit must be an integer from 1 to 150. Use offset to select the next slice");
+        }
+    }
 
     #[test]
     fn powershell_enforces_read_size_guards() {
