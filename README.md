@@ -64,7 +64,9 @@ Start the CLI normally to keep the default agent. During the session, request th
 
 In the Claude plugin, the hook applies guards by the `oathbound:<agent>` identifier and records blocks. New logs use mode `0600` on Unix and inherit directory permissions on Windows. Older logs may contain details recorded by previous versions.
 
-With Dynamic Workflows enabled in Claude, run `/oathbound:revisao-arquitetura` with the plugin or `/revisao-arquitetura` with a standalone installation. Provide the decision, modules and constraints. The workflow compares contracts, operations and migration. The fourth call checks references and gathers input for an ADR. Approve the decision before requesting implementation or an ADR record.
+Use [create-workflow](skills/create-workflow/SKILL.md) to draft a reusable local recipe with validation gates and a resume point. It does not run the recipe or generate a native workflow.
+
+With Dynamic Workflows enabled in Claude, run `/oathbound:revisao-arquitetura` with the plugin or `/revisao-arquitetura` with a standalone installation. Provide the decision, modules and constraints. The workflow compares contracts, operations and migration. The fourth call checks references and gathers input for an ADR. Approve the decision before requesting implementation or an ADR record. If a perspective is missing, treat the synthesis as partial even when it contains a recommendation. If verification is unavailable, the raw findings are not verified.
 Source manifests are separate for each harness: [Claude Code](.claude-plugin/plugin.json), with its [marketplace](.claude-plugin/marketplace.json), and [Antigravity](.antigravity-plugin/plugin.json). To generate independent native packages, specify new directories inside the repository:
 
 ```sh

@@ -26,7 +26,8 @@ const findings = await pipeline(perspectives, ([label, task]) =>
   agent(`${rules}\n${task}\nScope: ${scope}`, { label, tools })
 );
 
-if (findings.every(finding => finding === null)) {
+const missing = perspectives.filter((_, i) => findings[i] == null).map(([label]) => label);
+if (missing.length === perspectives.length) {
   return 'No analysis completed. No evidence to recommend an option.';
 }
 
@@ -40,4 +41,7 @@ Scope: ${scope}\nAnalyses: ${JSON.stringify(findings)}`,
   { label: 'Verification and synthesis', tools }
 );
 
-return report ?? { status: 'Verification unavailable', findings };
+if (report == null) {
+  return { status: 'Verification unavailable', findings, ...(missing.length ? { missing } : {}) };
+}
+return missing.length ? { status: 'Partial analysis', missing, report } : report;

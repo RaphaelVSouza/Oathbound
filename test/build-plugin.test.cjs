@@ -146,7 +146,14 @@ test('generates isolated plugins with agents and portable hooks without overwrit
     assert.deepEqual(fs.readdirSync(path.join(out, 'agents')).sort(),
       ['assayer', 'breaker', 'scholar', 'scout', 'scribe', 'sentinel', 'smith', 'witness'].map(name => name + '.md'));
     assert.match(fs.readFileSync(path.join(out, 'agents/witness.md'), 'utf8'), /^name: witness$/m);
-    assert.equal(fs.readdirSync(path.join(out, 'skills')).length, runner === 'agy' ? 14 : 12);
+    const workflowSkill = fs.readFileSync(path.join(out, 'skills/create-workflow/SKILL.md'), 'utf8');
+    assert.match(workflowSkill, /^name: create-workflow\r?$/m);
+    assert.match(workflowSkill, /^disable-model-invocation: true\r?$/m);
+    for (const file of ['workflow-template.md', 'layered-refactor-example.md']) {
+      assert.deepEqual(fs.readFileSync(path.join(out, 'skills/create-workflow/references', file)),
+        fs.readFileSync(path.join(ROOT, 'skills/create-workflow/references', file)));
+    }
+    assert.equal(fs.readdirSync(path.join(out, 'skills')).length, runner === 'agy' ? 15 : 13);
     assert.equal(fs.existsSync(path.join(out, 'skills/refactor-safely')), runner !== 'claude');
     const commitSkill = fs.readFileSync(path.join(out, 'skills/git-commiter/SKILL.md'), 'utf8');
     assert.match(commitSkill, /^description: .*when the user asks to commit changes/m);
@@ -223,11 +230,18 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
     fs.readFileSync(path.join(ROOT, 'assets/logo.svg')));
   assert.equal(overlay.mcpServers, undefined);
   const skills = path.join(plugin, 'skills');
+  const workflowPolicy = fs.readFileSync(path.join(skills, 'create-workflow/agents/openai.yaml'), 'utf8');
+  assert.match(workflowPolicy, /^  allow_implicit_invocation: false\r?$/m);
+  for (const file of ['workflow-template.md', 'layered-refactor-example.md']) {
+    assert.deepEqual(fs.readFileSync(path.join(skills, 'create-workflow/references', file)),
+      fs.readFileSync(path.join(ROOT, 'skills/create-workflow/references', file)));
+  }
   assert.deepEqual(fs.readdirSync(skills).sort(), [
     'api-contract-design',
     'architecture-advisor',
     'create-adr',
     'create-spec',
+    'create-workflow',
     'diagnosing-bugs',
     'git-commiter',
     'grill-me',
@@ -299,6 +313,29 @@ test('architecture review limits execution to four read-only agents', async () =
   assert.equal(calls.length, 4);
   for (const call of calls) assert.deepEqual(call.tools, ['Read', 'Glob', 'Grep']);
   assert.match(calls[3].prompt, /Contracts.*Operations.*Migration/);
+  const scope = { modulos: ['src'] };
+  const simulate = (missing, synthesis) => {
+    const labels = [];
+    const result = run(scope, () => {}, pipeline, async (_prompt, { label }) => {
+      labels.push(label);
+      return label === 'Verification and synthesis' ? synthesis : missing.includes(label) ? null : label;
+    });
+    return { result, labels };
+  };
+  const partial = simulate(['Operations'], 'verified subset');
+  assert.deepEqual(await partial.result,
+    { status: 'Partial analysis', missing: ['Operations'], report: 'verified subset' });
+  assert.equal(partial.labels.length, 4);
+  const unverified = simulate(['Operations'], null);
+  assert.deepEqual(await unverified.result, {
+    status: 'Verification unavailable', findings: ['Contracts', null, 'Migration'], missing: ['Operations'],
+  });
+  const noVerification = simulate([], null);
+  assert.deepEqual(await noVerification.result,
+    { status: 'Verification unavailable', findings: ['Contracts', 'Operations', 'Migration'] });
+  const absent = simulate(['Contracts', 'Operations', 'Migration'], 'not called');
+  assert.match(await absent.result, /No analysis completed/);
+  assert.equal(absent.labels.length, 3);
 });
 
 test('bumpVersion updates VERSION and manifests and rejects invalid versions', t => {

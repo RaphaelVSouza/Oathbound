@@ -1,0 +1,5 @@
+interface:
+  display_name: Create Workflow
+  short_description: Draft and review a repeatable engineering workflow
+policy:
+  allow_implicit_invocation: false

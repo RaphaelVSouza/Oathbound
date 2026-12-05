@@ -16,7 +16,7 @@ Use `TaskCreate` and `TaskUpdate` when both are exposed. Use `TaskList` to recov
 
 ### Dynamic Workflows
 
-When the user asks to use the bundled architecture-review workflow and the Claude host exposes it, select `/oathbound:revisao-arquitetura` for plugin installations or `/revisao-arquitetura` for standalone installations. Keep the run scoped to discovery and design evidence. Count its four agents against the task cap. Keep user decisions, approvals, and implementation in the main session. Start a separate phase after approval. After a relevant diff changes, use the updated snapshot for re-review rather than trusting a replayed result.
+When the user asks to use the bundled architecture-review workflow and the Claude host exposes it, select `/oathbound:revisao-arquitetura` for plugin installations or `/revisao-arquitetura` for standalone installations. Keep the run scoped to discovery and design evidence. Count its four agents against the task cap. Keep user decisions, approvals, and implementation in the main session. Start a separate phase after approval. After a relevant diff changes, use the updated snapshot for re-review rather than trusting a replayed result. Carry missing perspectives or unavailable synthesis into PENDING; do not present either as a verified recommendation.
 
 ### Provider selection
 
