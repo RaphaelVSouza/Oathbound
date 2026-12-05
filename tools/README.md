@@ -118,9 +118,11 @@ The default is 25 runs.
 
 ## Plugin Packages (`build-plugin.cjs`)
 
-Create the parent directory and run `node tools/build-plugin.cjs <claude|agy|codex> <destination> [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--home <dir>]`. The destination must be new and inside the repository. The generator does not overwrite existing files, applies [skill-conflicts.json](skill-conflicts.json) and optional `~/.oathbound/install-config.json` filtering, and injects the version from `VERSION` into generated manifests. Validate with `claude plugin validate <destination>` or `agy plugin validate <destination>`.
+Create the parent directory and run `node tools/build-plugin.cjs <claude|agy|codex|hermes> <destination> [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--home <dir>]`. The destination must be new and inside the repository. The generator does not overwrite existing files, applies [skill-conflicts.json](skill-conflicts.json) and optional `~/.oathbound/install-config.json` filtering, and injects the version from `VERSION` into generated manifests. Validate with `claude plugin validate <destination>`, `agy plugin validate <destination>`, or `hermes plugins validate <destination>`, as appropriate.
 
-The `claude` build requires the native hook binary and fails with `Native hook binary not found` when none exists; `agy` and `codex` builds do not use it. Lookup order:
+The Hermes package exposes portable skills such as `oathbound:oathkeeper` and does not include hooks or specialist agents. See the [Hermes installation instructions](../README.md#hermes-agent-plugin) for profile-specific activation and deactivation. The global installer and upgrader do not manage it.
+
+The `claude` build requires the native hook binary and fails with `Native hook binary not found` when none exists; `agy`, `codex`, and `hermes` builds do not use it. Lookup order:
 
 1. `OATHBOUND_NATIVE_BIN`
 2. `native/bin/oathbound-hook-<platform>-<arch>[.exe]`

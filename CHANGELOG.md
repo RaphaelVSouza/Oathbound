@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Adds a native Hermes Agent package (`node tools/build-plugin.cjs hermes <dir>`) with portable Oathbound skills, including Oathkeeper. Hermes hooks and specialist agents are not included; see [ADR-0026](docs/adr/0026-hermes-native-skill-plugin.md).
+- Fixes the `bumpVersion` Git test so a pre-commit run no longer inherits `GIT_DIR` and commits, tags, or reconfigures the real repository.
+
 ## [0.50.0-alpha.101] - 2026-12-04
 
 - Summarizes native hook changes during installation instead of printing binary bytes as text.

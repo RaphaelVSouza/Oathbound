@@ -8,7 +8,7 @@ Documentation, prompts and diagnostics use English. Existing file paths, command
 
 - **Stage:** alpha / incomplete, with prototypes under calibration (version in [VERSION](VERSION) and history in [CHANGELOG.md](CHANGELOG.md)).
 - **Stack:** native TypeScript and JavaScript on **Node.js 24+** (native type stripping, no build step and no external dependencies; CI runs Node.js 26.13.1 and Rust 1.100.0).
-- **Supported targets:** **Claude Code** (`claude`), **Antigravity CLI** (`agy`) and **Codex CLI** (plugin, agents and optional hooks).
+- **Supported targets:** **Claude Code** (`claude`), **Antigravity CLI** (`agy`) **Codex CLI** (plugin, agents and optional hooks), and **Hermes Agent** (`hermes`, portable skills only).
 
 ---
 
@@ -79,6 +79,18 @@ agy plugin validate dist/agy
 Create `dist/` before generating packages. The generator requires new destinations. The Claude and agy packages contain the skills and eight specialist agent files. The Codex package contains the skills in `plugins/oathbound/`, and its eight agent TOMLs ship under `setup/agents/`. The Claude package includes per-agent guards and bundles the native hook as `native/bin/oathbound-hook` (`.exe` when the source binary is a `.exe`). Build the hook first with `cargo build --locked --release --manifest-path native/oathbound-hook/Cargo.toml`, or set `OATHBOUND_NATIVE_BIN`. The Claude build fails when no binary is found. Packages from `agy` and `codex` do not bundle it. See [tools/README.md](tools/README.md) for the lookup order.
 
 Releases publish one Claude package per target, `oathbound-claude-<version>-<platform>-<arch>.tar.gz` (`linux-x64`, `win32-x64`, `darwin-arm64`), each with the hook for its own OS. Pick the one that matches your system. `oathbound-agy-<version>.tar.gz` and `oathbound-codex-<version>.tar.gz` carry no binary. Verify downloads with `sha256sum -c SHA256SUMS`.
+
+### Hermes Agent plugin
+
+```bash
+mkdir -p .scratch
+node tools/build-plugin.cjs hermes .scratch/oathbound-hermes
+hermes plugins validate .scratch/oathbound-hermes
+```
+
+The build destination must be new. The package has `plugin.yaml`, `__init__.py`, and `skills/` at its root. Copy the generated directory to `plugins/oathbound` under the intended Hermes profile home **only if that destination does not exist**. In that profile, run `hermes plugins enable oathbound`, confirm with `hermes plugins list`, and start a new session. Ask Hermes to load `oathbound:oathkeeper` with `skill_view` to activate the workflow explicitly. Run `hermes plugins disable oathbound` in the same profile to deactivate the plugin without removing files.
+
+This package does not install hooks or specialist agents and is not managed by the Oathbound global installer or upgrader.
 
 ### 2. Local Plugin for Codex CLI
 

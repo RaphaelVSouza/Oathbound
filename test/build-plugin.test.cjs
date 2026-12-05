@@ -76,6 +76,49 @@ test('rejects unsupported runners, including prototype keys, with the usage erro
   assert.deepEqual(fs.readdirSync(tmp), []);
 });
 
+test('packages Hermes with the shared version and portable skills', t => {
+  const tmp = fixtureDir('plugin-hermes-');
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  withNativeBin(t, path.join(tmp, 'missing-bin'));
+  const out = buildPlugin('hermes', path.join(tmp, 'out'));
+  const version = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
+  const manifest = fs.readFileSync(path.join(out, 'plugin.yaml'), 'utf8');
+  assert.ok(manifest.includes('name: oathbound\n'));
+  assert.ok(manifest.includes(`version: "${version}"\n`));
+  assert.ok(fs.existsSync(path.join(out, '__init__.py')));
+  assert.equal(fs.existsSync(path.join(out, 'advisor.py')), false);
+  assert.doesNotMatch(manifest, /provides_tools|config_schema/);
+  const read = (...parts) => fs.readFileSync(path.join(...parts), 'utf8');
+  assert.equal(read(out, 'skills/oathkeeper/SKILL.md'), read(ROOT, 'skills/oathkeeper/SKILL.md'));
+  assert.equal(read(out, 'skills/oathkeeper/references/workflow.md'), read(ROOT, 'skills/oathkeeper/references/workflow.md'));
+  for (const runner of ['claude', 'agy', 'codex']) {
+    assert.equal(fs.existsSync(path.join(out, `skills/oathkeeper/SKILL.${runner}.md`)), false);
+  }
+  for (const artifact of ['skills/oathkeeper/agents/openai.yaml', 'hooks', 'native', 'agents']) {
+    assert.equal(fs.existsSync(path.join(out, artifact)), false, artifact);
+  }
+});
+
+test('filters Hermes skills using shared exclusions and explicit includes', t => {
+  const tmp = fixtureDir('plugin-hermes-filter-');
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const out = buildPlugin('hermes', path.join(tmp, 'out'), {
+    excludeSkills: ['grill-me', 'oathkeeper'],
+    includeSkills: ['oathkeeper'],
+  });
+  assert.equal(fs.existsSync(path.join(out, 'skills/grill-me')), false);
+  assert.ok(fs.existsSync(path.join(out, 'skills/oathkeeper/SKILL.md')));
+});
+
+test('rejects an existing Hermes package destination without writing into it', t => {
+  const tmp = fixtureDir('plugin-hermes-exists-');
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(tmp, 'keep.txt'), 'original');
+  assert.throws(() => buildPlugin('hermes', tmp), /EEXIST/);
+  assert.deepEqual(fs.readdirSync(tmp), ['keep.txt']);
+  assert.equal(fs.readFileSync(path.join(tmp, 'keep.txt'), 'utf8'), 'original');
+});
+
 test('claude resolves the native binary before creating the destination', t => {
   const tmp = fixtureDir('plugin-preflight-');
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -362,6 +405,11 @@ test('bumpVersion updates VERSION and manifests and rejects invalid versions', t
 test('bumpVersion --commit and --tag creates a Git commit and tag and rejects duplicate tags', t => {
   const tmp = fixtureDir('bump-git-test-');
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  // Git hooks export GIT_DIR/GIT_INDEX_FILE; inherited, they would retarget the fixture at the real repository.
+  const inheritedGitEnv = Object.keys(process.env).filter(key => key.startsWith('GIT_'))
+    .map(key => [key, process.env[key]]);
+  for (const [key] of inheritedGitEnv) delete process.env[key];
+  t.after(() => { for (const [key, value] of inheritedGitEnv) process.env[key] = value; });
 
   const git = (args) => execFileSync('git', args, { cwd: tmp, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   git(['init']);

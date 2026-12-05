@@ -80,6 +80,7 @@ function createPackageContext(out) {
   const readJson = (relPath) => JSON.parse(fs.readFileSync(path.join(source, relPath), 'utf8'));
   return {
     out,
+    version,
     copy: (from, to) => fs.cpSync(path.join(source, from), path.join(out, to), { recursive: true, errorOnExist: true, force: false }),
     write: (file, value) => {
       const full = path.join(out, file);
@@ -133,17 +134,33 @@ function writeCodexPackage(ctx, _input, options) {
   write('.agents/plugins/marketplace.json', readJson('codex/marketplace.json'));
 }
 
+function writeHermesPackage(ctx, _input, options) {
+  const { out, version, copy } = ctx;
+  copy('hermes/__init__.py', '__init__.py');
+  const manifest = [
+    'name: oathbound',
+    `version: ${JSON.stringify(version)}`,
+    'description: Portable Oathbound skills for Hermes Agent.',
+    'author: Raphael Vieira',
+    'license: MIT',
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(out, 'plugin.yaml'), manifest, { flag: 'wx' });
+  copySkillsForRunner('hermes', path.join(out, 'skills'), source, options);
+}
+
 // Each host pairs its writer with an optional preflight. The preflight runs before the
 // destination exists; its result is the writer's second argument.
 const HOST_PACKAGES = new Map([
   ['claude', { preflight: () => findNativeHookBinary(), write: writeClaudePackage }],
   ['agy', { write: writeAgyPackage }],
   ['codex', { write: writeCodexPackage }],
+  ['hermes', { write: writeHermesPackage }],
 ]);
 
 function buildPlugin(runner, destination, options = {}) {
   if (!HOST_PACKAGES.has(runner) || !destination) {
-    throw new Error('Usage: node tools/build-plugin.cjs <claude|agy|codex> <new-directory> [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--home <dir>]');
+    throw new Error('Usage: node tools/build-plugin.cjs <claude|agy|codex|hermes> <new-directory> [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--home <dir>]');
   }
   const out = path.resolve(destination);
   const parent = fs.realpathSync(path.dirname(out));
