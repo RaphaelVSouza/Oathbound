@@ -360,3 +360,12 @@ test('oathkeeper is explicit and loads the policy references only when needed', 
   const openaiYaml = read('skills/oathkeeper/agents/openai.yaml');
   assert.match(openaiYaml, /allow_implicit_invocation: false/);
 });
+
+test('delegation briefing carries evidence by reference and a stopping rule', () => {
+  const briefing = section(delegation, '### Delegation briefing');
+  for (const label of ['Objective', 'Inputs', 'Boundaries', 'Stop', 'Return']) {
+    assert.match(briefing, new RegExp(`^- \\*\\*${label}\\*\\*:`, 'm'));
+  }
+  assert.match(briefing, /path:line.*raw logs/);
+  assert.match(briefing, /exact allowed command.*blocker/i);
+});

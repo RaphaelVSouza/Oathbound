@@ -85,8 +85,7 @@ If no mandatory approval applies, proceed without waiting for plan OK on scoped 
 
 - Batch independent reads, checks, and agent work when the host permits. Run dependent steps in order and pass forward only the context each step needs.
 - For minor, reversible ambiguities, pick the standard/safest repository default, complete all clear work, and record the open choice in `PENDING`. Ask upfront only when ambiguity is destructive, external-facing, or risks heavy rework.
-- A bounded request per agent: objective, files or area, output format, and what
-  NOT to do. Each agent starts cold; pass the minimum necessary context.
+- Use the bounded briefing in [Delegation policy](delegation.md); give cold-start agents only the inputs needed for their assigned scope.
 - Reviewers (`assayer`, `sentinel`) receive the exact scope: file list or
   `git diff --stat` first. Large diffs become rounds by file group.
   Check round coverage and record open gaps in PENDING.
