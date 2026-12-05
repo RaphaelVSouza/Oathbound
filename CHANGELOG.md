@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.100] - 2026-12-04
+
+- Clarifies the bounded subagent briefing and invalid Read-limit diagnostics.
+- Makes the offline receipt checker reject inconsistent confidence and finding counts.
+- Rejects failed hook benchmark samples.
+- Reports missing perspectives in the optional Claude architecture-review workflow. See [ADR-0025](docs/adr/0025-preserve-architecture-review-coverage.md).
+- Adds the portable `create-workflow` skill for authoring reusable project procedures.
+
 ## [0.50.0-alpha.99] - 2026-12-04
 
 - Breaking: Oathkeeper now activates only as an explicit skill in the native Claude Code, Antigravity, or Codex session. Retires the custom main agents, Codex startup profile, and their alias setup. Existing local files are left untouched. See [ADR-0024](docs/adr/0024-use-oathkeeper-as-native-session-skill.md).
