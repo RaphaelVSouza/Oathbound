@@ -2,8 +2,14 @@ from pathlib import Path
 
 from hermes_yaml import safe_load
 
+from .advisor_nudge import make_hook
+
 
 def register(ctx):
+    ctx.register_hook(
+        "transform_tool_result",
+        make_hook(lambda: ctx.get_config("advisor_nudge", True)),
+    )
     skills_root = Path(__file__).resolve().parent / "skills"
     for skill_file in sorted(skills_root.glob("*/SKILL.md")):
         text = skill_file.read_text(encoding="utf-8-sig")

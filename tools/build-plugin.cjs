@@ -138,10 +138,16 @@ function writeCodexPackage(ctx, _input, options) {
 function writeHermesPackage(ctx, _input, options) {
   const { out, version, copy } = ctx;
   copy('hermes/__init__.py', '__init__.py');
+  copy('hermes/advisor_nudge.py', 'advisor_nudge.py');
   const manifest = [
     'name: oathbound',
     `version: ${JSON.stringify(version)}`,
-    'description: Portable Oathbound skills for Hermes Agent.',
+    'description: Portable Oathbound skills and an Advisor reminder hook for Hermes Agent.',
+    'provides_hooks: [transform_tool_result]',
+    'config_schema:',
+    '  advisor_nudge:',
+    '    type: bool',
+    '    default: true',
     'author: Raphael Vieira',
     'license: MIT',
     '',

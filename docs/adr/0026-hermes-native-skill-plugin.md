@@ -21,7 +21,7 @@ Ship a native skills package through the writer pattern in [ADR-0020](0020-host-
 
 ### Consequences
 
-Skills are addressable by namespace without overwriting user skill files. This provides no deterministic enforcement or guaranteed specialist reviews. A later runtime port needs verified event and permission mappings and its own acceptance tests.
+Skills are addressable by namespace without overwriting user skill files. This provides no deterministic enforcement or guaranteed specialist reviews. A later runtime port needs verified event and permission mappings and its own acceptance tests. [ADR-0028](0028-hermes-advisor-reminder-hook.md) adds one narrow reminder hook; guard hooks remain out of scope.
 
 ### Confirmation
 

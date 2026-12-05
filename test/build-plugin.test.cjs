@@ -87,7 +87,10 @@ test('packages Hermes with the shared version and portable skills', t => {
   assert.ok(manifest.includes(`version: "${version}"\n`));
   assert.ok(fs.existsSync(path.join(out, '__init__.py')));
   assert.equal(fs.existsSync(path.join(out, 'advisor.py')), false);
-  assert.doesNotMatch(manifest, /provides_tools|config_schema/);
+  assert.doesNotMatch(manifest, /provides_tools/);
+  assert.match(manifest, /provides_hooks: \[transform_tool_result\]\n/);
+  assert.match(manifest, /advisor_nudge:\n {4}type: bool\n {4}default: true\n/);
+  assert.ok(fs.existsSync(path.join(out, 'advisor_nudge.py')));
   const read = (...parts) => fs.readFileSync(path.join(...parts), 'utf8');
   assert.equal(read(out, 'skills/oathkeeper/SKILL.md'), read(ROOT, 'skills/oathkeeper/SKILL.md'));
   assert.equal(read(out, 'skills/advisor/SKILL.md'), read(ROOT, 'hermes/skills/advisor/SKILL.md'));

@@ -88,11 +88,13 @@ node tools/build-plugin.cjs hermes .scratch/oathbound-hermes
 hermes plugins validate .scratch/oathbound-hermes
 ```
 
-The build destination must be new. The package has `plugin.yaml`, `__init__.py`, and `skills/` at its root. Copy the generated directory to `plugins/oathbound` under the intended Hermes profile home **only if that destination does not exist**. In that profile, run `hermes plugins enable oathbound`, confirm with `hermes plugins list`, and start a new session. Ask Hermes to load `oathbound:oathkeeper` with `skill_view` to activate the workflow explicitly. Run `hermes plugins disable oathbound` in the same profile to deactivate the plugin without removing files.
+The build destination must be new. The package has `plugin.yaml`, `__init__.py`, `advisor_nudge.py`, and `skills/` at its root. Copy the generated directory to `plugins/oathbound` under the intended Hermes profile home **only if that destination does not exist**. In that profile, run `hermes plugins enable oathbound`, confirm with `hermes plugins list`, and start a new session. Ask Hermes to load `oathbound:oathkeeper` with `skill_view` to activate the workflow explicitly. Run `hermes plugins disable oathbound` in the same profile to deactivate the plugin without removing files.
 
-This package does not install hooks or specialist agents and is not managed by the Oathbound global installer or upgrader.
+This package does not install specialist agents or the native hook guards, and is not managed by the Oathbound global installer or upgrader.
 
 The Hermes package also ships the exclusive `oathbound:advisor` skill. It is experimental: it asks a `delegate_task` subagent on a delegation option stronger than the executor for a short second opinion, at most twice per task, and that option sets the provider, model, and reasoning effort. Configure those options in the `model_map` backend of the `advanced-delegation` plugin ([ADR-0027](docs/adr/0027-hermes-advisor-through-delegation-options.md)). The subagent inherits the session tools, so advice-only behavior is an instruction, not an enforced limit.
+
+An experimental `transform_tool_result` hook appends a reminder to use the Advisor after two test, build, or lint failures separated by edits, at most twice per conversation. It never delegates or blocks. Turn it off in a profile with `plugins.entries.oathbound.settings.advisor_nudge: false` ([ADR-0028](docs/adr/0028-hermes-advisor-reminder-hook.md)).
 
 ### 2. Local Plugin for Codex CLI
 

@@ -34,6 +34,7 @@ Package policies and architecture:
 - [ADR-0024 — Use Oathkeeper as a native-session skill (Accepted)](adr/0024-use-oathkeeper-as-native-session-skill.md)
 - [ADR-0026 — Ship Hermes skills as a native plugin (Accepted)](adr/0026-hermes-native-skill-plugin.md)
 - [ADR-0027 — Route the Hermes Advisor through delegation options (Proposed)](adr/0027-hermes-advisor-through-delegation-options.md)
+- [ADR-0028 — Remind the Hermes executor about the Advisor after repeated failures (Proposed)](adr/0028-hermes-advisor-reminder-hook.md)
 
 ## Reusable Prompts
 

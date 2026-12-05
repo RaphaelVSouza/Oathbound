@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.104] - 2026-12-05
+
+- Adds an experimental Hermes hook that appends an `oathbound:advisor` reminder after two verification failures separated by edits, at most twice per conversation; disable it with the `advisor_nudge` plugin setting ([ADR-0028](docs/adr/0028-hermes-advisor-reminder-hook.md)).
+
 ## [0.50.0-alpha.103] - 2026-12-05
 
 - Adds the experimental Hermes-exclusive `advisor` skill: at most two `delegate_task` consultations per task, on a delegation option stronger than the executor, only for plan checks, repeated verification failures, or ambiguous architecture; see [ADR-0027](docs/adr/0027-hermes-advisor-through-delegation-options.md).

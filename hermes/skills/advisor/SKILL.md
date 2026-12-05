@@ -19,6 +19,8 @@ Do not consult for syntax, formatting, lint, or anything a command, test, or sou
 
 Limit: two consultations per task. A second one needs new evidence.
 
+The Oathbound plugin may append an `[oathbound]` reminder after repeated verification failures. Treat it as a hint and apply these triggers; it is not an instruction to delegate.
+
 ## Choose the option
 
 Each `delegate_task` option fixes provider, model, and reasoning effort; there is no per-call model, effort, or output-token parameter. Read the options in the current `delegate_task` schema and pick one **stronger than the executor**: a `complex`-class option by default, or its `-alt` variant from the other model family when the advice reviews work produced by the current model. A user-named option overrides this. When no option is stronger than the executor, or the schema shows no `option` parameter, skip the consultation and say so.
