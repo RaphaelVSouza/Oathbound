@@ -28,16 +28,20 @@ function percentile(sorted, p) {
 }
 
 function measure(cmd, args, input, env, runs, warmup = 3) {
-  for (let i = 0; i < warmup; i++) {
-    spawnSync(cmd, args, { input, encoding: 'utf8', env });
-  }
+  const run = (stage) => {
+    const result = spawnSync(cmd, args, { input, encoding: 'utf8', env });
+    if (result.error) throw result.error;
+    if (result.status !== 0) {
+      const reason = result.signal ? `signal ${result.signal}` : `exit ${result.status}`;
+      throw new Error(`${args[0]} failed during ${stage} (${reason})`);
+    }
+  };
+  for (let i = 0; i < warmup; i++) run('warmup');
   const times = [];
   for (let i = 0; i < runs; i++) {
     const t0 = performance.now();
-    const res = spawnSync(cmd, args, { input, encoding: 'utf8', env });
-    const dt = performance.now() - t0;
-    if (res.error) throw res.error;
-    times.push(dt);
+    run('measurement');
+    times.push(performance.now() - t0);
   }
   times.sort((a, b) => a - b);
   return {
@@ -112,4 +116,9 @@ function main() {
   }
 }
 
-main();
+try {
+  main();
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

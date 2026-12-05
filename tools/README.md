@@ -106,6 +106,8 @@ Options: `--runner <all|claude|agy|codex>` (`all` includes all three CLIs; missi
 
 ## Hook Benchmark (`bench-hooks.cjs`)
 
+A failed process in warmup or measurement aborts with exit code 1. Do not use results from an aborted run.
+
 Measures latency (p50/p95/min/max) of `plugin-agent-guard` and `agent-audit` hooks in the native Rust binary:
 
 ```sh
