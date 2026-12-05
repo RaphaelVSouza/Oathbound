@@ -36,6 +36,10 @@ Package policies and architecture:
 - [ADR-0027 — Route the Hermes Advisor through delegation options (Proposed)](adr/0027-hermes-advisor-through-delegation-options.md)
 - [ADR-0028 — Remind the Hermes executor about the Advisor after repeated failures (Proposed)](adr/0028-hermes-advisor-reminder-hook.md)
 
+## Research
+
+- [Research on agent architecture and optimization (PT-BR)](research/README.md)
+
 ## Reusable Prompts
 
 - [Generic prompt: create a harness-native skill from a spec](prompts/create-skill-from-spec.md)
