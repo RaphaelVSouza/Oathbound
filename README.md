@@ -92,6 +92,8 @@ The build destination must be new. The package has `plugin.yaml`, `__init__.py`,
 
 This package does not install hooks or specialist agents and is not managed by the Oathbound global installer or upgrader.
 
+The Hermes package also ships the exclusive `oathbound:advisor` skill. It is experimental: it asks a `delegate_task` subagent on a delegation option stronger than the executor for a short second opinion, at most twice per task, and that option sets the provider, model, and reasoning effort. Configure those options in the `model_map` backend of the `advanced-delegation` plugin ([ADR-0027](docs/adr/0027-hermes-advisor-through-delegation-options.md)). The subagent inherits the session tools, so advice-only behavior is an instruction, not an enforced limit.
+
 ### 2. Local Plugin for Codex CLI
 
 Create `dist/` and use a new destination. Install manually through the local marketplace.

@@ -12,7 +12,7 @@ Governance package for coding agents (subagents, hooks, skills) shipped as Claud
 - Bump version: `node tools/bump-version.cjs <semver>` (`--commit --tag` for release)
 
 ## Repository Map (Read on Demand)
-- Shipped skills & CLI overrides: `skills/` (optional `SKILL.<runner>.md`); runner-exclusive skills in `agy/config/skills/` (claude/skills and codex/skills also supported by `tools/build-plugin.cjs`). Repo-local `.agents/skills` mirrors to `.claude/skills` (never edit the mirror by hand).
+- Shipped skills & CLI overrides: `skills/` (optional `SKILL.<runner>.md`); runner-exclusive skills in `agy/config/skills/` (claude/skills, codex/skills and hermes/skills also supported by `tools/build-plugin.cjs`). Repo-local `.agents/skills` mirrors to `.claude/skills` (never edit the mirror by hand).
 - Agents, profiles & native hook: `claude/agents/`, `agy/config/agents/`, `codex/agents/`, `native/oathbound-hook/` (shared receipts in `tools/receipt-contract.json`).
 - Tools, installer, smoke tests & `bump-version.cjs`: `tools/README.md`
 - Harness docs, ADRs & routing policy: `docs/README.md`, `docs/adr/`, `docs/adaptive-model-routing.md`

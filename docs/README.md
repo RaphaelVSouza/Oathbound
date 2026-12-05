@@ -33,6 +33,7 @@ Package policies and architecture:
 - [ADR-0023 — Keep dependent work in the main session (Proposed)](adr/0023-prefer-main-session-for-dependent-work.md)
 - [ADR-0024 — Use Oathkeeper as a native-session skill (Accepted)](adr/0024-use-oathkeeper-as-native-session-skill.md)
 - [ADR-0026 — Ship Hermes skills as a native plugin (Accepted)](adr/0026-hermes-native-skill-plugin.md)
+- [ADR-0027 — Route the Hermes Advisor through delegation options (Proposed)](adr/0027-hermes-advisor-through-delegation-options.md)
 
 ## Reusable Prompts
 

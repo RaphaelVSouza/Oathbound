@@ -90,6 +90,7 @@ test('packages Hermes with the shared version and portable skills', t => {
   assert.doesNotMatch(manifest, /provides_tools|config_schema/);
   const read = (...parts) => fs.readFileSync(path.join(...parts), 'utf8');
   assert.equal(read(out, 'skills/oathkeeper/SKILL.md'), read(ROOT, 'skills/oathkeeper/SKILL.md'));
+  assert.equal(read(out, 'skills/advisor/SKILL.md'), read(ROOT, 'hermes/skills/advisor/SKILL.md'));
   assert.equal(read(out, 'skills/oathkeeper/references/workflow.md'), read(ROOT, 'skills/oathkeeper/references/workflow.md'));
   for (const runner of ['claude', 'agy', 'codex']) {
     assert.equal(fs.existsSync(path.join(out, `skills/oathkeeper/SKILL.${runner}.md`)), false);
@@ -469,7 +470,7 @@ test('buildPlugin resolves SKILL.<runner>.md to SKILL.md without leaking overrid
   }
 });
 
-test('copySkillsForRunner isolates runner-exclusive skill directories across agy, claude, and codex', t => {
+test('copySkillsForRunner isolates runner-exclusive skill directories across agy, claude, codex, and hermes', t => {
   const tmp = fixtureDir('exclusive-skills-test-');
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const sourceRoot = path.join(tmp, 'src');
@@ -482,11 +483,13 @@ test('copySkillsForRunner isolates runner-exclusive skill directories across agy
   writeSkill(['agy', 'config', 'skills', 'agy-only'], '# agy\n');
   writeSkill(['claude', 'skills', 'claude-only'], '# claude\n');
   writeSkill(['codex', 'skills', 'codex-only'], '# codex\n');
+  writeSkill(['hermes', 'skills', 'hermes-only'], '# hermes\n');
 
   const expectedByRunner = {
     agy: ['agy-only', 'shared-skill'],
     claude: ['claude-only', 'shared-skill'],
-    codex: ['codex-only', 'shared-skill']
+    codex: ['codex-only', 'shared-skill'],
+    hermes: ['hermes-only', 'shared-skill']
   };
   for (const [runner, expected] of Object.entries(expectedByRunner)) {
     const dest = path.join(tmp, `out-${runner}`);

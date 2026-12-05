@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.103] - 2026-12-05
+
+- Adds the experimental Hermes-exclusive `advisor` skill: at most two `delegate_task` consultations per task, on a delegation option stronger than the executor, only for plan checks, repeated verification failures, or ambiguous architecture; see [ADR-0027](docs/adr/0027-hermes-advisor-through-delegation-options.md).
+
+## [0.50.0-alpha.102] - 2026-12-05
+
 - Adds a native Hermes Agent package (`node tools/build-plugin.cjs hermes <dir>`) with portable Oathbound skills, including Oathkeeper. Hermes hooks and specialist agents are not included; see [ADR-0026](docs/adr/0026-hermes-native-skill-plugin.md).
 - Fixes the `bumpVersion` Git test so a pre-commit run no longer inherits `GIT_DIR` and commits, tags, or reconfigures the real repository.
 

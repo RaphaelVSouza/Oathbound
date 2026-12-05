@@ -36,6 +36,7 @@ const RUNNER_EXCLUSIVE_SKILL_DIRS = {
   agy: ['agy', 'config', 'skills'],
   claude: ['claude', 'skills'],
   codex: ['codex', 'skills'],
+  hermes: ['hermes', 'skills'],
 };
 
 function copySkillsForRunner(runner, destDir, sourceRoot = source, options = {}) {
