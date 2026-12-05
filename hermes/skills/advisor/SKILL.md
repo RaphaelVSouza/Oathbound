@@ -29,8 +29,13 @@ Each `delegate_task` option fixes provider, model, and reasoning effort; there i
 
 The subagent sees only the brief, not this conversation. Send one task with:
 
-- `goal`: the single question, your current plan or the options considered, and: "Advise only: do not edit files, run state-changing commands, or call external services. Answer in at most 500 words; give guidance, not full code."
-- `context`: the minimum facts and paths; failures summarized in at most five lines each. Never include secrets, credentials, or private data the user did not approve to share.
+- `goal`: the single question, then this directive verbatim: "You act as a strategic advisor. Do not run commands, read or search files, edit anything, or call external services. Answer only from the information in this brief, using the output schema, in at most 500 words. Give guidance, not full code."
+- `context`: three labeled blocks, all required:
+  - `goal`: the immediate functional objective.
+  - `failure_evidence`: the exact, literal output of the failing check, at most 40 lines (keep the first error and its stack; cut repeated lines). For a plan check without a failure, write `none: plan check` and paste the relevant contract or file excerpt instead, at most 40 lines.
+  - `proposed_hypothesis`: what you intend to do next, the options considered, and why you doubt it.
+
+  Add other facts only when needed, summarized in at most five lines each. Never include secrets, credentials, or private data the user did not approve to share.
 - `output_schema`:
 
 ```json

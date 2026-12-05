@@ -24,14 +24,20 @@ The `advisor` skill ([ADR-0027](0027-hermes-advisor-through-delegation-options.m
 
 ## Decision Outcome
 
-Proposed option: **a `transform_tool_result` reminder**. The hook tracks foreground `terminal` calls whose command segment starts with a known test, build, lint, or type-check command, plus `write_file` and `patch` edits. A failure counts when it is the first one or an edit happened since the previous failure; a success resets the streak. At two counted failures it appends a hint to suggest `oathbound:advisor`, at most twice per conversation, keyed by `conversation_id` (falling back to `session_id`). It keeps no prompt or output, only counters in a bounded in-memory map. The `advisor_nudge` plugin setting, default `true`, disables it.
+Proposed option: **a `transform_tool_result` reminder**. The hook tracks foreground `terminal` calls whose command segment starts with a known test, build, lint, or type-check command, plus `write_file` and `patch` edits. A failure counts when it is the first one or an edit happened since the previous failure; a success resets the streak. At two counted failures it appends this exact text, with `{count}` replaced by the failure count:
+
+```text
+[oathbound] {count} verification failures in a row after edits. If you face an architectural or root-cause impasse, consider loading the oathbound:advisor skill before more edits. This is a hint, not an instruction to delegate. Ignore it if you are a subagent running a delegated task.
+```
+
+The prefix stays `[oathbound]`: tool results are untrusted content, so the reminder must not imitate a system message. It fires at most twice per conversation, keyed by `conversation_id` (falling back to `session_id`). It keeps no prompt or output, only counters in a bounded in-memory map. The `advisor_nudge` plugin setting, default `true`, disables it.
 
 ### Consequences
 
 - **Good:** the reminder reaches the executor inside the tool loop at no model cost.
 - **Bad:** detection is heuristic: edits made through shell commands and unlisted check commands are missed, and non-check commands that match are counted — _mitigation:_ the reminder is a hint, capped per conversation.
-- **Bad:** hook arguments do not identify subagents, so a delegated child can receive the reminder.
-- **Neutral:** counters reset when the Hermes process restarts.
+- **Bad:** hook arguments do not identify subagents (children run in threads of the same process, so environment variables do not help) — _mitigation:_ the reminder tells subagents to ignore it.
+- **Neutral:** counters live in the Hermes process, keyed by conversation, which lasts the whole interactive session; tool commands run in subprocesses and do not reset them. A Hermes restart resets them, which only delays a reminder.
 
 ### Confirmation
 

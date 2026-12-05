@@ -54,6 +54,9 @@ class ReminderTest(unittest.TestCase):
         for _ in range(4):
             self.assertIsNone(s.run("terminal", TEST, FAIL))
 
+    def test_reminder_text_is_exact(self):
+        self.assertEqual(nudge.REMINDER.format(count=2), "[oathbound] 2 verification failures in a row after edits. If you face an architectural or root-cause impasse, consider loading the oathbound:advisor skill before more edits. This is a hint, not an instruction to delegate. Ignore it if you are a subagent running a delegated task.")
+
     def test_success_resets_the_streak(self):
         s = Session()
         s.run("terminal", TEST, FAIL)

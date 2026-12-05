@@ -32,9 +32,10 @@ _SEGMENTS = re.compile(r"&&|\|\||[;|&()\n]")
 _ENV_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=\S*\s+")
 
 REMINDER = (
-    "[oathbound] {count} verification failures in a row after edits. If your next fix is not "
-    "backed by new evidence, consider loading the oathbound:advisor skill for one bounded second "
-    "opinion on a stronger delegation option. This is a hint, not an instruction to delegate."
+    "[oathbound] {count} verification failures in a row after edits. If you face an architectural "
+    "or root-cause impasse, consider loading the oathbound:advisor skill before more edits. "
+    "This is a hint, not an instruction to delegate. Ignore it if you are a subagent running "
+    "a delegated task."
 )
 
 

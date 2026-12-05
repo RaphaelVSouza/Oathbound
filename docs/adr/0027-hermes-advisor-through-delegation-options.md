@@ -24,15 +24,16 @@ The executor sometimes needs a second opinion from a stronger model at a costly 
 
 ## Decision Outcome
 
-Proposed option: **the Hermes-exclusive `advisor` skill**, because routing, effort, and credentials stay in the user's delegation configuration (the `model_map` backend of the `advanced-delegation` plugin), and the package keeps no runtime code beyond skill registration. The skill consults only for a plan check before a hard-to-reverse change, after two failed verifications, or for ambiguous architecture; it picks an option stronger than the executor (`complex`-class by default, `-alt` for cross-family review, per [ADR-0007](0007-route-subagent-models-by-task-complexity.md)), allows two consultations per task, and asks for a structured answer of at most 500 words through `output_schema`. It ships only in the Hermes package ([ADR-0026](0026-hermes-native-skill-plugin.md)) from `hermes/skills/`.
+Proposed option: **the Hermes-exclusive `advisor` skill**, because routing, effort, and credentials stay in the user's delegation configuration (the `model_map` backend of the `advanced-delegation` plugin), and the package keeps no runtime code beyond skill registration. The skill consults only for a plan check before a hard-to-reverse change, after two failed verifications, or for ambiguous architecture; it picks an option stronger than the executor (`complex`-class by default, `-alt` for cross-family review, per [ADR-0007](0007-route-subagent-models-by-task-complexity.md)), allows two consultations per task, and asks for a structured answer of at most 500 words through `output_schema`. The brief carries three required blocks, `goal`, `failure_evidence` (literal, at most 40 lines), and `proposed_hypothesis`, and tells the subagent to answer only from the brief without running commands or reading files. It ships only in the Hermes package ([ADR-0026](0026-hermes-native-skill-plugin.md)) from `hermes/skills/`.
 
 ### Consequences
 
 - **Good:** the skill loads on demand, so sessions that never consult pay no prompt overhead, and routing needs no Oathbound credentials.
 - **Good:** the subagent receives only the brief, not the conversation history, which bounds input cost — _trade-off:_ advice quality depends on the brief.
 - **Bad:** effort is fixed per option, and there is no output-token cap — _mitigation:_ dedicated options per model-effort pair, and a word limit in the brief and schema.
-- **Bad:** `delegate_task` has no per-call toolset parameter, so the subagent inherits the session tools and advise-only is an instruction — _mitigation:_ check the child's reported actions and `git status` after each consultation.
+- **Bad:** `delegate_task` has no per-call toolset parameter, so the subagent inherits the session tools and advise-only is an instruction — _mitigation:_ an advisor-only directive in the brief, and a check of the child's reported actions and `git status` after each consultation.
 - **Bad:** consultation depends on the executor following the triggers; nothing forces it after repeated failures.
+- **Neutral:** the plugin cannot inject system messages or make consultation mandatory; [ADR-0028](0028-hermes-advisor-reminder-hook.md) adds an advisory reminder instead of a forced trigger, because advice stays optional and is not a gate.
 
 ### Confirmation
 

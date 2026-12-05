@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.105] - 2026-12-05
+
+- Requires `goal`, literal `failure_evidence` (at most 40 lines), and `proposed_hypothesis` in Advisor briefs, and tells the advisor subagent to answer only from the brief ([ADR-0027](docs/adr/0027-hermes-advisor-through-delegation-options.md)).
+- Fixes the exact Advisor reminder text, which now tells subagents to ignore it ([ADR-0028](docs/adr/0028-hermes-advisor-reminder-hook.md)).
+
 ## [0.50.0-alpha.104] - 2026-12-05
 
 - Adds an experimental Hermes hook that appends an `oathbound:advisor` reminder after two verification failures separated by edits, at most twice per conversation; disable it with the `advisor_nudge` plugin setting ([ADR-0028](docs/adr/0028-hermes-advisor-reminder-hook.md)).
