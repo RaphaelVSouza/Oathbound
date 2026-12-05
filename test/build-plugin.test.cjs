@@ -142,19 +142,20 @@ test('generates isolated plugins with agents and portable hooks without overwrit
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   for (const runner of ['claude', 'agy']) {
     const out = buildPlugin(runner, path.join(tmp, runner));
-    assert.equal(fs.readdirSync(path.join(out, 'agents')).length, 9);
+    assert.equal(fs.existsSync(path.join(out, 'agents', 'oathkeeper.md')), false);
+    assert.deepEqual(fs.readdirSync(path.join(out, 'agents')).sort(),
+      ['assayer', 'breaker', 'scholar', 'scout', 'scribe', 'sentinel', 'smith', 'witness'].map(name => name + '.md'));
     assert.match(fs.readFileSync(path.join(out, 'agents/witness.md'), 'utf8'), /^name: witness$/m);
-    assert.equal(fs.readdirSync(path.join(out, 'skills')).length, runner === 'agy' ? 15 : 13);
+    assert.equal(fs.readdirSync(path.join(out, 'skills')).length, runner === 'agy' ? 14 : 12);
     assert.equal(fs.existsSync(path.join(out, 'skills/refactor-safely')), runner !== 'claude');
     const commitSkill = fs.readFileSync(path.join(out, 'skills/git-commiter/SKILL.md'), 'utf8');
     assert.match(commitSkill, /^description: .*when the user asks to commit changes/m);
     assert.doesNotMatch(commitSkill, /^disable-model-invocation:\s*true\s*$/m);
-    const aliasSkill = fs.readFileSync(path.join(out, 'skills/setup-alias/SKILL.md'), 'utf8');
-    assert.match(aliasSkill, /^disable-model-invocation: true\r?$/m);
-    assert.ok(aliasSkill.includes(runner === 'agy' ? 'agy --agent oathkeeper' : 'claude --agent oathbound:oathkeeper'));
+    assert.equal(fs.existsSync(path.join(out, 'skills/setup-alias')), false);
     const oathkeeperSkill = fs.readFileSync(path.join(out, 'skills/oathkeeper/SKILL.md'), 'utf8');
     assert.match(oathkeeperSkill, /^disable-model-invocation: true\r?$/m);
-    assert.ok(oathkeeperSkill.includes(runner === 'agy' ? 'invoke_subagent' : 'oathbound:scout'));
+    const guidance = fs.readFileSync(path.join(out, 'skills/oathkeeper/references', `${runner}.md`), 'utf8');
+    assert.ok(guidance.includes(runner === 'agy' ? 'invoke_subagent' : 'oathbound:scout'));
     assert.equal(fs.existsSync(path.join(out, 'skills/agents-md-builder/SKILL.md')), runner === 'agy');
     assert.deepEqual(
       fs.readFileSync(path.join(out, 'skills/create-adr/SKILL.md')),
@@ -176,12 +177,7 @@ test('generates isolated plugins with agents and portable hooks without overwrit
       assert.doesNotMatch(agent, /^hooks:/m);
       assert.equal(agent, fs.readFileSync(path.join(ROOT, 'claude', 'agents', 'assayer.md'), 'utf8'));
       assert.doesNotMatch(agent, /__HOME__/);
-      const orchestrator = fs.readFileSync(path.join(out, 'agents', 'oathkeeper.md'), 'utf8');
-      assert.match(orchestrator, /^tools: Agent\(oathbound:scout,/m);
-      assert.match(orchestrator, /^tools: Agent\([^\n]+oathbound:witness\)/m);
-      assert.match(orchestrator, /^tools: .*\bTodoWrite\b/m);
-      assert.match(orchestrator, /^tools: .*\bWorkflow\b/m);
-      assert.equal(orchestrator, fs.readFileSync(path.join(ROOT, 'claude/agents/oathkeeper.md'), 'utf8'));
+      assert.ok(!manifest.agents?.some(file => file.endsWith('/oathkeeper.md')));
       const hooks = JSON.parse(fs.readFileSync(path.join(out, 'hooks', 'hooks.json'), 'utf8'));
       const sourceHooks = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'));
       assert.deepEqual(hooks, sourceHooks);
@@ -196,10 +192,6 @@ test('generates isolated plugins with agents and portable hooks without overwrit
       assert.equal(fs.existsSync(path.join(out, 'hooks.json')), false);
       assert.equal(fs.existsSync(path.join(out, 'rules')), false);
       assert.equal(fs.existsSync(path.join(out, 'workflows')), false);
-      const orchestrator = fs.readFileSync(path.join(out, 'agents', 'oathkeeper.md'), 'utf8');
-      assert.match(orchestrator, /^mainAgent: true$/m);
-      assert.match(orchestrator, /^subagent: false$/m);
-      assert.equal(orchestrator, fs.readFileSync(path.join(ROOT, 'agy/config/agents/oathkeeper.md'), 'utf8'));
       assert.equal(
         fs.readFileSync(path.join(out, 'assets', 'logo.svg'), 'utf8'),
         fs.readFileSync(path.join(ROOT, 'assets', 'logo.svg'), 'utf8')
@@ -213,6 +205,7 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
   const tmp = fixtureDir('codex-test-');
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const out = buildPlugin('codex', path.join(tmp, 'codex'));
+  assert.equal(fs.existsSync(path.join(out, 'setup', 'oathkeeper.config.toml')), false);
   const marketplace = JSON.parse(fs.readFileSync(path.join(out, '.agents/plugins/marketplace.json'), 'utf8'));
   assert.equal(marketplace.name, 'oathbound-local');
   const [entry] = marketplace.plugins;
@@ -242,17 +235,12 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
     'migration',
     'oathkeeper',
     'refactor-safely',
-    'setup-alias',
     'surgical-patch',
     'test-strategy'
   ]);
-  assert.match(fs.readFileSync(path.join(skills, 'setup-alias/SKILL.md'), 'utf8'), /codex --profile oathkeeper/);
-  assert.match(fs.readFileSync(path.join(skills, 'setup-alias/agents/openai.yaml'), 'utf8'), /allow_implicit_invocation: false/);
-  assert.match(fs.readFileSync(path.join(skills, 'oathkeeper/SKILL.md'), 'utf8'), /v2.*`spawn_agent`.*v1.*`send_input`/s);
+  assert.match(fs.readFileSync(path.join(skills, 'oathkeeper/references/codex.md'), 'utf8'), /v2.*`spawn_agent`.*v1.*`send_input`/s);
   assert.match(fs.readFileSync(path.join(skills, 'oathkeeper/agents/openai.yaml'), 'utf8'), /allow_implicit_invocation: false/);
   assert.match(fs.readFileSync(path.join(skills, 'git-commiter/agents/openai.yaml'), 'utf8'), /allow_implicit_invocation: true/);
-  assert.deepEqual(fs.readFileSync(path.join(out, 'setup/oathkeeper.config.toml')),
-    fs.readFileSync(path.join(ROOT, 'codex/oathkeeper.config.toml')));
   assert.deepEqual(fs.readdirSync(path.join(out, 'setup/agents')).sort(),
     ['assayer', 'breaker', 'scholar', 'scout', 'scribe', 'sentinel', 'smith', 'witness'].map(name => name + '.toml'));
   const { verificar } = require('./agents/sincronia.js');
@@ -384,11 +372,14 @@ test('buildPlugin resolves SKILL.<runner>.md to SKILL.md without leaking overrid
     );
     assert.deepEqual(fs.readdirSync(path.join(out, c.dir)).sort(), [...c.entries].sort());
     if (c.entries.includes('references')) {
-      const reference = 'references/report-examples.md';
-      assert.deepEqual(
-        fs.readFileSync(path.join(out, c.dir, reference)),
-        fs.readFileSync(path.join(ROOT, 'skills/oathkeeper', reference))
-      );
+      const references = ['agy.md', 'claude.md', 'codex.md', 'delegation.md', 'report-examples.md', 'workflow.md'];
+      assert.deepEqual(fs.readdirSync(path.join(out, c.dir, 'references')).sort(), references);
+      for (const reference of references) {
+        assert.deepEqual(
+          fs.readFileSync(path.join(out, c.dir, 'references', reference)),
+          fs.readFileSync(path.join(ROOT, 'skills/oathkeeper/references', reference))
+        );
+      }
     }
   }
 });

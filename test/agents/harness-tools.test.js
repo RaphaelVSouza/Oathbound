@@ -179,7 +179,7 @@ test('frontmatter tool parser handles inline arrays, block lists, and scoped Cla
 test('all Antigravity agents declare only tools registered in the AGY component registry', () => {
   const dir = path.join(root, 'agy', 'config', 'agents');
   const files = fs.readdirSync(dir).filter(f => f.endsWith('.md')).sort();
-  assert.ok(files.includes('oathkeeper.md'), 'expected agy/config/agents/oathkeeper.md');
+  assert.ok(!files.includes('oathkeeper.md'), 'unexpected agy/config/agents/oathkeeper.md');
 
   for (const file of files) {
     const content = fs.readFileSync(path.join(dir, file), 'utf8');
@@ -205,7 +205,7 @@ test('all Antigravity agents declare only tools registered in the AGY component 
 test('all Claude Code agents declare only valid Claude built-in or scoped MCP tools', () => {
   const dir = path.join(root, 'claude', 'agents');
   const files = fs.readdirSync(dir).filter(f => f.endsWith('.md')).sort();
-  assert.ok(files.includes('oathkeeper.md'), 'expected claude/agents/oathkeeper.md');
+  assert.ok(!files.includes('oathkeeper.md'), 'unexpected claude/agents/oathkeeper.md');
 
   for (const file of files) {
     const content = fs.readFileSync(path.join(dir, file), 'utf8');

@@ -2,13 +2,15 @@
 
 ## Objective and Scope
 
-Oathkeeper selects a role by responsibility, then selects model and effort by
+The explicitly invoked Oathkeeper skill selects a role by responsibility, then selects model and effort by
 the delegated task's complexity. This applies to Claude, Codex and Antigravity.
 The orchestrator remains `oathkeeper`; there is no `oathseeker` rename.
 This is an instruction policy, not a deterministic runtime router or a benchmark.
 It adds no dependency, hook, extra role or automatic installation update.
 
 ## Selection Contract
+
+Decide whether to delegate before selecting a role, model, or effort. Keep causally dependent work in the main session by default, and use targeted retrieval or checks before delegating for context reasons. File size, repeated edits, and a long context are not standalone delegation triggers. Apply existing review, security, and independent acceptance requirements unchanged. See [ADR-0023](adr/0023-prefer-main-session-for-dependent-work.md).
 
 Classify each subtask separately before spawning. Keep trivial work in the main
 session. Use the first matching class below; file count alone is insufficient.
@@ -117,7 +119,7 @@ reasoning failure, report the diagnosis and unresolved criterion.
 - Offline policy-contract checks cover all runners, required routing fields,
   provider mappings, shared safeguards and unchanged role model defaults.
 - Package tests verify the policy survives all three distributions. Installer
-  tests verify local profile customization survives upgrade.
+  tests verify legacy local agents and profiles survive upgrade untouched.
 - Run required unit coverage and documentation audits, including staged audit.
 - Manual runtime matrix: routine release notes and complex architecture work
   both use scribe; cross-file implementation uses smith; security uses sentinel;

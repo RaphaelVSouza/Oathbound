@@ -105,14 +105,13 @@ test('Codex installs eight agents and preserves local edits during upgrade', t =
   fs.writeFileSync(previousProfile, customProfile);
   const globalInstall = install({ ...options, global: true, upgrade: true });
   assert.equal(fs.readFileSync(previousProfile, 'utf8'), customProfile);
-  assert.ok(globalInstall.manifest.files.some(file => file.path === '.codex/oathkeeper.config.toml'));
+  assert.equal(globalInstall.manifest.files.some(file => file.path === '.codex/oathkeeper.config.toml'), false);
   const profilePath = path.join(root, '.codex/oathkeeper.config.toml');
-  const profile = fs.readFileSync(profilePath, 'utf8');
-  assert.match(profile, /### Adaptive selection/);
-  const customized = profile + '\n# Local model selection remains binding\n';
+  assert.equal(fs.existsSync(profilePath), false);
+  const customized = '# Local Oathkeeper profile\n';
   fs.writeFileSync(profilePath, customized);
   const upgraded = install({ ...options, global: true, upgrade: true });
-  assert.ok(upgraded.manifest.preservedFiles.includes('.codex/oathkeeper.config.toml'));
+  assert.equal(upgraded.manifest.files.some(file => file.path === '.codex/oathkeeper.config.toml'), false);
   assert.equal(fs.readFileSync(profilePath, 'utf8'), customized);
 });
 
@@ -157,7 +156,7 @@ test('global installation includes agents, skills, guards, and manifest without 
   const claudeDefaultSkippedFiles = countSkillFiles(path.join(__dirname, '..', 'skills', 'refactor-safely'));
   const agyExclusiveSkillFileCount = walkAllFiles(path.join(__dirname, '..', 'agy', 'config', 'skills')).length;
   const claudeExclusiveSkillFileCount = walkAllFiles(path.join(__dirname, '..', 'claude', 'skills')).length;
-  assert.equal(walkAllFiles(root).length, settings.length + 18 + 2 + skillFileCount * 2 - claudeDefaultSkippedFiles + agyExclusiveSkillFileCount + claudeExclusiveSkillFileCount + 1);
+  assert.equal(walkAllFiles(root).length, settings.length + 16 + 2 + skillFileCount * 2 - claudeDefaultSkippedFiles + agyExclusiveSkillFileCount + claudeExclusiveSkillFileCount + 1);
   assert.equal(fs.existsSync(path.join(root, '.claude/skills/refactor-safely')), false);
   assert.equal(fs.existsSync(path.join(root, '.gemini/config/skills/refactor-safely/SKILL.md')), true);
   assert.deepEqual(
@@ -216,11 +215,17 @@ test('--project installation creates project structure and audit-docs without sy
   assert.ok(fs.existsSync(path.join(projectRoot, 'tools', 'audit-docs.core.ts')));
   const smith = fs.readFileSync(path.join(projectRoot, '.claude', 'agents', 'smith.md'), 'utf8');
   assert.ok(smith.includes(`command: '"${projectRoot.split(path.sep).join('/')}/.claude/hooks/${binName}" destructive-guard'`));
-  const orchestrator = fs.readFileSync(path.join(projectRoot, '.claude', 'agents', 'oathkeeper.md'), 'utf8');
-  assert.match(orchestrator, /^tools: Agent\(scout,/m);
-  assert.match(orchestrator, /^tools: .*\bTodoWrite\b/m);
-  assert.match(orchestrator, /^tools: .*\bWorkflow\b/m);
-  assert.match(orchestrator, /^tools: .*\bWaitForMcpServers\b/m);
+  const legacyAgents = ['.claude/agents/oathkeeper.md', '.agents/agents/oathkeeper.md'];
+  const customAgent = '# Local Oathkeeper agent\n';
+  for (const file of legacyAgents) {
+    assert.equal(fs.existsSync(path.join(projectRoot, file)), false);
+    fs.writeFileSync(path.join(projectRoot, file), customAgent);
+  }
+  const upgraded = install({ root: projectRoot, homeDir: fakeHome, project: projectRoot, runner: 'all', upgrade: true });
+  for (const file of legacyAgents) {
+    assert.equal(fs.readFileSync(path.join(projectRoot, file), 'utf8'), customAgent);
+    assert.equal(upgraded.manifest.files.some(entry => entry.path === file), false);
+  }
   assert.deepEqual(
     fs.readFileSync(path.join(projectRoot, claudeWorkflow)),
     fs.readFileSync(path.join(__dirname, '..', 'workflows/revisao-arquitetura.js'))

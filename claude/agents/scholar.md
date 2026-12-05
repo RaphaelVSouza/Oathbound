@@ -1,6 +1,6 @@
 ---
 name: scholar
-description: Research technical questions using external primary sources (official docs, specs, changelogs) and return findings with links. Use for facts outside the repository. Questions about Claude Code itself, hooks, or the Anthropic SDK go to claude-code-guide when present in the session; otherwise (for example, under oathkeeper), they come here. Does not edit files.
+description: Research technical questions using external primary sources (official docs, specs, changelogs) and return findings with links. Use for facts outside the repository. Questions about Claude Code itself, hooks, or the Anthropic SDK go to claude-code-guide when present in the session; otherwise, they come here. Does not edit files.
 tools: Read, Grep, Glob, WebFetch, WebSearch, ToolSearch
 model: haiku
 ---

@@ -368,7 +368,7 @@ function renderClaudeAgent(raw: string, file: string, hookPath: string): string 
     const hooks = ['hooks:', '  PreToolUse:', ...groups].join('\n');
     content = raw.replace(/^(---\r?\n[\s\S]*?)(?=^---\r?$)/m, (_, header) => `${header}${hooks}\n`);
   }
-  return file === 'oathkeeper.md' ? content.replaceAll('oathbound:', '') : content;
+  return content;
 }
 
 function readExistingJson(filePath: string, fallback: any): any {
@@ -732,9 +732,6 @@ function install(options: InstallOptions) {
 
   if (runner === 'codex') {
     if (isGlobal) {
-      plannedFiles.set('.codex/oathkeeper.config.toml', {
-        content: fs.readFileSync(path.join(sourceRoot, 'codex', 'oathkeeper.config.toml'))
-      });
       const nativeHookSrc = findNativeHookBinary(sourceRoot);
       const nativeBinName = nativeHookBinName();
       plannedFiles.set(`.codex/hooks/${nativeBinName}`, { content: fs.readFileSync(nativeHookSrc) });

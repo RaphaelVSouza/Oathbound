@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.99] - 2026-12-04
+
+- Breaking: Oathkeeper now activates only as an explicit skill in the native Claude Code, Antigravity, or Codex session. Retires the custom main agents, Codex startup profile, and their alias setup. Existing local files are left untouched. See [ADR-0024](docs/adr/0024-use-oathkeeper-as-native-session-skill.md).
+
+## [0.50.0-alpha.98] - 2026-12-04
+
+- Keeps causally dependent Oathkeeper work in the main session by default across Claude Code, Codex, and Antigravity. Replaces automatic Smith delegation based on file size, repeated edits, or context length with a stated reason; required reviews and independent acceptance checks stay unchanged. See [ADR-0023](docs/adr/0023-prefer-main-session-for-dependent-work.md).
+
 ## [0.50.0-alpha.97] - 2026-12-04
 
 - Adds declarative host-redundancy filtering (`tools/skill-conflicts.json`) and per-install customization (`~/.oathbound/install-config.json`, `--exclude-skills`, `--include-skills`, `--keep-redundant-skills`, and opt-in `--global --disable-builtins`) across `tools/skill-selection.cjs`, `tools/build-plugin.cjs`, `tools/install.ts`, and `tools/upgrade-global.ts` per [ADR-0022](docs/adr/0022-customizable-skill-filtering-and-host-redundancy.md).
@@ -486,7 +494,7 @@
 
 ## 2026-11-14 (agent-audit.js audit)
 - Opus (`assayer`) audit of `hooks/agent-audit.js`: 1 bug and 10 risks. Fixed:
-  - Redaction: quoted key, flag with space-separated value, quoted value containing spaces, Stripe `sk_live_`, `github_pat_`, `glpat-`, `xox*-`, `ASIA`, JWT, `Basic`, `curl -u`, `https://user:senha@`, `mysql -p`, `sshpass -p`. URL path with masked token. Input limited to 4096 characters and quantifiers to 64 (quadratic ReDoS).
+  - Redaction: quoted key, flag with space-separated value, quoted value containing spaces, Stripe `sk_live_`, `github_pat_`, `glpat-`, `xox*-`, `ASIA`, JWT, `Basic`, `curl -u`, `https://user:***@`, `mysql -p`, `sshpass -p`. URL path with masked token. Input limited to 4096 characters and quantifiers to 64 (quadratic ReDoS).
   - Rotation: file lock; aborts on errors other than `ENOENT` (previously `EPERM` on Windows lost a generation). `extra` accepts only `bloqueado` and `motivo`. Input: 3 s timer, stdin error handler.
   - `settings.json`: `timeout: 5` on the global hook.
 - Question checked in the real log: a denied call generates 2 lines (global hook + guard, `bloqueado:true`), unintentional for counting. `audit-resumo.js` now counts only the line without `bloqueado` as a call; rate = blocks / calls. Previously denial inflated `chamadas` and reduced the rate.

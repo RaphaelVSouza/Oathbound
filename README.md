@@ -14,14 +14,14 @@ Documentation, prompts and diagnostics use English. Existing file paths, command
 
 ## What the Project Does
 
-1. **Governance Rules:** `oathkeeper` applies the shared workflow as an agent in Claude Code and Antigravity CLI, and as a profile in Codex CLI. Each project defines its local exceptions.
+1. **Governance Rules:** `oathkeeper` applies the shared workflow as an explicitly invoked skill in the native Claude Code, Antigravity CLI, or Codex session. Each project defines its local exceptions.
 2. **Specialized Subagents:** `oathkeeper` coordinates eight subagents. `scout` maps code, `scholar` researches sources, `scribe` maintains docs, `smith` implements changes, `assayer` reviews diffs, `sentinel` audits security, `breaker` tests browser journeys, and `witness` independently runs agreed acceptance checks. [Witness decision and contract](docs/adr/0021-independent-acceptance-verification.md)
 
    ![Icons for Scout, Scholar, Scribe, Smith, Assayer, Sentinel, Breaker, and Witness](assets/readme-agents.svg)
 
    [Witness icon](assets/witness.svg)
 
-3. **Engineering Skills:** [`api-contract-design`](skills/api-contract-design/SKILL.md), [`architecture-advisor`](skills/architecture-advisor/SKILL.md), [`create-adr`](skills/create-adr/SKILL.md), [`create-spec`](skills/create-spec/SKILL.md), `diagnosing-bugs`, `grill-me`, [`incident-postmortem`](skills/incident-postmortem/SKILL.md), `migration`, [`refactor-safely`](skills/refactor-safely/SKILL.md), `surgical-patch` and [`test-strategy`](skills/test-strategy/SKILL.md). The package also ships the workflow skills [`oathkeeper`](skills/oathkeeper/SKILL.md), [`git-commiter`](skills/git-commiter/SKILL.md) and `setup-alias`, plus the agy-only skill `agents-md-builder`. Skills with CLI-specific tools support an optional `SKILL.<runner>.md` override (ADR 0006). `scribe` loads `create-adr` and `create-spec` on demand.
+3. **Engineering Skills:** [`api-contract-design`](skills/api-contract-design/SKILL.md), [`architecture-advisor`](skills/architecture-advisor/SKILL.md), [`create-adr`](skills/create-adr/SKILL.md), [`create-spec`](skills/create-spec/SKILL.md), `diagnosing-bugs`, `grill-me`, [`incident-postmortem`](skills/incident-postmortem/SKILL.md), `migration`, [`refactor-safely`](skills/refactor-safely/SKILL.md), `surgical-patch` and [`test-strategy`](skills/test-strategy/SKILL.md). The package also ships the workflow skills [`oathkeeper`](skills/oathkeeper/SKILL.md), [`git-commiter`](skills/git-commiter/SKILL.md) and the agy-only skill `agents-md-builder`. Skills with CLI-specific tools support an optional `SKILL.<runner>.md` override (ADR 0006). `scribe` loads `create-adr` and `create-spec` on demand.
 4. **Deterministic Hooks:** Runtime auditing and protection through `agent-audit`, `readonly-guard`, `read-size-guard` and `destructive-guard` in the native Rust binary (`native/oathbound-hook`). The binary also provides `plugin-agent-guard` (per-agent guards in the Claude plugin), `codex-subagent-guard` and `codex-agent-audit` (Codex hooks). Command rewriting uses official RTK hooks.
 
    ![PreToolUse evaluates the tool and allows or blocks execution. Auditing records subagent events.](assets/readme-hooks.svg)
@@ -40,9 +40,7 @@ In Claude Code, install from the marketplace with `/plugin install oathbound --m
 
 If you already use the marketplace, update it and reload the plugin through the `/plugin` panel. If you use the release package, generate or extract the new version into another directory and point Claude to it.
 
-To start an Oathbound session in Claude, use `claude --agent oathbound:oathkeeper`. In agy, use `agy agents` to check available agents and select `oathkeeper` with `agy --agent oathkeeper`.
-
-Invoke the [`oathkeeper`](skills/oathkeeper/SKILL.md) skill to use the workflow in an existing session:
+Invoke the [`oathkeeper`](skills/oathkeeper/SKILL.md) skill in a normal native session (`claude`, `agy`, or `codex`):
 
 | Harness | Invocation |
 | --- | --- |
@@ -50,7 +48,7 @@ Invoke the [`oathkeeper`](skills/oathkeeper/SKILL.md) skill to use the workflow 
 | Antigravity CLI | `/oathkeeper` in the interactive prompt |
 | Codex CLI or IDE extension | Type `$` and select **Oathkeeper orchestrator** from the Oathbound plugin |
 
-Send the invocation with your task, or send it by itself to activate the workflow for later tasks in the same session. Ask Oathkeeper to stop to end the workflow. The skill uses the current session's permissions and delegates when the host exposes the tools and roles. For Codex delegation, install the role TOMLs separately as described below.
+Send the invocation with your task, or send it by itself to activate the workflow for later tasks in the same session. Ask Oathkeeper to stop to end the workflow. The skill uses the current session's permissions and delegates when the host exposes the tools and roles. For Codex delegation, install the role TOMLs separately as described below. Re-invoke the skill after resuming or compacting a session if activation is unclear.
 
 Oathkeeper presents approval plans and final reports in Markdown. Refer to report items by ID, such as `V01` for a validation or `P01` for a pending item. Pending items include a recommended next step when the evidence supports one. For a decision that can move the task forward now, Oathkeeper uses the host's question tool when available or asks in Markdown.
 
@@ -59,8 +57,6 @@ For multi-step work, Oathkeeper tracks milestones with the host's checklist tool
 The default cap is four agents started per task across all rounds, including replacements. Following up with an existing agent uses no additional slot. The report includes requested work that remains blocked and what is needed to resume it.
 
 For substantial changes, Oathkeeper anchors reviews to a shared snapshot, verifies findings before fixing them, and rechecks affected findings after the fix. For work spanning phases or a handoff, it records a short checkpoint in the existing plan or in chat.
-
-Explicitly invoke the `setup-alias` skill to add the current CLI's Oathkeeper shortcut to your interactive shell. It configures `claude:oathkeeper`, `agy:oathkeeper`, or `codex:oathkeeper` according to the runner. Shells that reject colons use a hyphen.
 
 Ask to commit your changes, for example “commit this”, to trigger [`git-commiter`](skills/git-commiter/SKILL.md). It checks the active worktree and branch before staging, then reviews, validates, and commits the requested changes. If you also request a push, it resolves the destination first.
 
@@ -78,14 +74,13 @@ claude plugin validate dist/claude
 agy plugin validate dist/agy
 ```
 
-Create `dist/` before generating packages. The generator requires new destinations. The Claude and agy packages contain the skills and nine agent files (the eight specialists plus `oathkeeper`). The Codex package contains the skills in `plugins/oathbound/`, and its eight agent TOMLs and the profile ship under `setup/`. The Claude package includes per-agent guards and bundles the native hook as `native/bin/oathbound-hook` (`.exe` when the source binary is a `.exe`). Build the hook first with `cargo build --locked --release --manifest-path native/oathbound-hook/Cargo.toml`, or set `OATHBOUND_NATIVE_BIN`. The Claude build fails when no binary is found. Packages from `agy` and `codex` do not bundle it. See [tools/README.md](tools/README.md) for the lookup order.
+Create `dist/` before generating packages. The generator requires new destinations. The Claude and agy packages contain the skills and eight specialist agent files. The Codex package contains the skills in `plugins/oathbound/`, and its eight agent TOMLs ship under `setup/agents/`. The Claude package includes per-agent guards and bundles the native hook as `native/bin/oathbound-hook` (`.exe` when the source binary is a `.exe`). Build the hook first with `cargo build --locked --release --manifest-path native/oathbound-hook/Cargo.toml`, or set `OATHBOUND_NATIVE_BIN`. The Claude build fails when no binary is found. Packages from `agy` and `codex` do not bundle it. See [tools/README.md](tools/README.md) for the lookup order.
 
 Releases publish one Claude package per target, `oathbound-claude-<version>-<platform>-<arch>.tar.gz` (`linux-x64`, `win32-x64`, `darwin-arm64`), each with the hook for its own OS. Pick the one that matches your system. `oathbound-agy-<version>.tar.gz` and `oathbound-codex-<version>.tar.gz` carry no binary. Verify downloads with `sha256sum -c SHA256SUMS`.
 
 ### 2. Local Plugin for Codex CLI
 
 Create `dist/` and use a new destination. Install manually through the local marketplace.
-Requires Codex CLI `0.134.0` or later for standalone profile files (`oathkeeper.config.toml`); reference validation used Codex CLI `0.170.0`.
 The plugin packages `skills/` only because the plugin specification omits custom agents and profiles, and the Codex tarball omits the native hook binary ([ADR-0009](docs/adr/0009-per-platform-native-hook-packaging.md)).
 
 ```sh
@@ -96,13 +91,11 @@ codex plugin list --marketplace oathbound-local --json
 ```
 
 To install the agents in the project, run `node tools/install.ts --runner codex --project .`.
-Prompts live in `codex/agents/`, in each TOML's `developer_instructions` field. Agents specify the evidence, validation and gaps expected for each role. The `oathkeeper` profile plans large reviews in batches and carries open gaps into the final report.
+Prompts live in `codex/agents/`, in each TOML's `developer_instructions` field. Agents specify the evidence, validation and gaps expected for each role.
 Use `--global` instead of `--project .` to install them in `~/.codex/agents/`.
 If you use a custom `CODEX_HOME`, copy the TOMLs into that directory's `agents/` folder.
 GitHub Release installations include TOMLs in `setup/agents/`; copy them into `.codex/agents/`, preserving existing files.
 
-Start `codex -p oathkeeper` to load main-session instructions.
-Global installation includes the profile. For project or GitHub Release installations, copy `codex/oathkeeper.config.toml` or `setup/oathkeeper.config.toml` into `CODEX_HOME` (default `~/.codex/`), preserving existing files.
 To enable optional hooks, place your platform's native binary on PATH as `oathbound-hook`.
 Copy `setup/hooks.json` into `.codex/hooks.json` or append its entries to the existing file.
 Review and trust definitions with `/hooks`. The Bash guard applies to the entire session.
@@ -164,17 +157,14 @@ Options: `--runner claude|agy|codex|all` limits the CLIs, `--no-prune` keeps old
 
 To upgrade only configs and hooks, without rebuilding plugins, run `node tools/install.ts --global --runner all --upgrade`.
 
-Open a new session to load the new names:
+Open a native session and invoke the Oathkeeper skill using the table above. Oathkeeper agents and the Codex startup profile are no longer distributed. The installer does not remove local files or shell shortcuts from earlier releases.
 
-- Claude Code (standalone installation): `claude --agent oathkeeper`.
-- Antigravity CLI: `agy --agent oathkeeper`.
-- Codex CLI: `codex -p oathkeeper`.
+After verifying the skill and incorporating any customizations, archive obsolete files outside the active agent and profile directories:
 
-After confirming replacements, incorporate any customizations and archive old files outside active directories:
-
-- Claude Code: archive `orquestrador.md` and `tester.md` from `~/.claude/agents/`.
-- Antigravity CLI: archive `orquestrador.md` and `tester.md` from `~/.gemini/config/agents/`.
-- Codex CLI: archive `agents/tester.toml` and `oathbound.config.toml` from `CODEX_HOME` (default `~/.codex/`).
+- Claude Code: `oathkeeper.md` in project or user `.claude/agents/`. Remove any custom `agent` pin to Oathkeeper in your Claude settings.
+- Antigravity CLI: `.agents/agents/oathkeeper.md` in the project or `~/.gemini/config/agents/oathkeeper.md` for a global install.
+- Codex CLI: `oathkeeper.config.toml` under your effective `CODEX_HOME` (default `~/.codex/`).
+- Shell shortcuts: remove or update any wrappers that still launch the old agent or profile. Start the native CLI and invoke the skill instead.
 
 ---
 

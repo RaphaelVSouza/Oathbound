@@ -128,7 +128,6 @@ function writeCodexPackage(ctx, _input, options) {
   copy('codex/mcp-env.json', 'plugins/oathbound/.codex-plugin/plugin.json');
   copy('assets/logo.svg', 'plugins/oathbound/assets/logo.svg');
   copySkillsForRunner('codex', path.join(out, 'plugins/oathbound/skills'), source, options);
-  copy('codex/oathkeeper.config.toml', 'setup/oathkeeper.config.toml');
   copy('codex/agents', 'setup/agents');
   copy('codex/hooks.json', 'setup/hooks.json');
   write('.agents/plugins/marketplace.json', readJson('codex/marketplace.json'));

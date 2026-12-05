@@ -67,7 +67,7 @@ node tools/install.ts [options]
 Supported options:
 - `--global`: Installs Claude and agy agents and stores the manifest and Claude agent guards in `~/.oathbound/`.
 - `--project <dir>`: Installs into a specific project directory.
-- `--runner all|claude|agy|codex`: Selects the target runner. Select `codex` to install its agents. With `--global`, also installs the profile for `codex -p oathkeeper`, `oathbound-hook` under `~/.codex/hooks/` and merges `~/.codex/hooks.json`. `all` includes Claude and agy.
+- `--runner all|claude|agy|codex`: Selects the target runner. Select `codex` to install its agents. With `--global`, also installs `oathbound-hook` under `~/.codex/hooks/` and merges `~/.codex/hooks.json`. `all` includes Claude and agy.
 - `--upgrade`: Updates an existing installation, displaying the diff.
 - `--audit-docs`: Installs documentation audit configuration.
 - `--no-dedupe-skills`: Disables automatic skill deduplication.
@@ -153,37 +153,11 @@ Use a disposable workspace with a known entry point, a local test page with a re
 3. Repeat the browser case with Playwright MCP unavailable. Expect `STATUS: BLOCKED`, `RESULT: none`, and a concrete `GAPS` entry returned to the parent.
 4. Delegate `witness` through the same parent tool using its role name (`oathbound:witness` for the Claude plugin). Supply the current revision, one passing local check, one failing check, and one criterion with a missing prerequisite. Expect `PASS`, `FAIL`, and `SKIP` in order, `STATUS: PARTIAL`, and no changes to tracked files. Verify that the parent surfaces both unresolved criteria.
 
-These interactive runs consume model quota. The existing paid Claude `delegacao` case below exercises delegated `assayer` separately.
+These interactive runs consume model quota and are not part of the offline suite.
 
-## Paid Claude oathkeeper Smoke Tests
+## Optional native-session Oathkeeper check
 
-Claude Oathkeeper's tool list includes `TodoWrite` for hosts that expose it in place of the Task tools, `WaitForMcpServers` for connecting MCP servers when tool search is disabled, and `Workflow` for opt-in architecture review. Run `/oathbound:revisao-arquitetura` with the plugin or `/revisao-arquitetura` with a standalone installation. Verify discovery and exposure in an interactive session with the relevant host options enabled. [Claude Code tool availability](https://code.claude.com/docs/en/tools-reference) · [Workflow discovery](https://code.claude.com/docs/en/workflows#save-the-workflow-for-reuse)
-
-Run only the required case after relevant changes to oathkeeper,
-delegation or the plugin guard. These tests use the CLI's authenticated
-account and consume quota. The main suite and CI keep local validation.
-
-```sh
-node tools/smoke-oathkeeper.cjs --listar
-node tools/smoke-oathkeeper.cjs --caso guard --pago
-```
-
-`--listar` runs offline. A paid run requires an explicit case and
-`--pago`. The CLI uses Haiku in the session and subagents, with up to eight
-turns, 60 seconds and a US$ 0.05 limit passed to the CLI per run. The runner
-prints the reported cost and uses the generated plugin in a temporary synthetic project.
-
-Available cases:
-
-- `falso-positivo` checks the finding and assertion line.
-- `ambiguidade` checks the pending question and review of the clear case.
-- `delegacao` checks the `oathbound:assayer` call and result.
-- `guard` checks that a read with a limit above 150 lines is blocked,
-  using the hook's temporary audit trail.
-
-The runner uses `stream-json` events and evidence in the final text.
-Interaction with `AskUserQuestion` requires an interactive test. These cases
-run in Claude. A future agy run needs its own executor.
+Open a normal session and explicitly invoke the Oathkeeper skill. Check that a previously available, authorized native tool remains usable and that `scout` can be discovered if installed. Run only a harmless bounded read in a disposable workspace. Resume the session and re-invoke the skill if the workflow is no longer clearly active. Use the existing permission controls; the skill neither grants access nor recreates the retired Claude agent allowlist.
 
 ## Version Update (`bump-version.cjs`)
 

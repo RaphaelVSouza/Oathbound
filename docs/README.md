@@ -30,6 +30,8 @@ Package policies and architecture:
 - [ADR-0020 — Use host-specific strategies to build plugin packages (Accepted)](adr/0020-host-package-strategies.md)
 - [ADR-0021 — Delegate independent acceptance verification to Witness (Accepted)](adr/0021-independent-acceptance-verification.md)
 - [ADR-0022 — Customizable skill filtering and host-native preference (Accepted)](adr/0022-customizable-skill-filtering-and-host-redundancy.md)
+- [ADR-0023 — Keep dependent work in the main session (Proposed)](adr/0023-prefer-main-session-for-dependent-work.md)
+- [ADR-0024 — Use Oathkeeper as a native-session skill (Accepted)](adr/0024-use-oathkeeper-as-native-session-skill.md)
 
 ## Reusable Prompts
 

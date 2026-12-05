@@ -5,15 +5,15 @@ const path = require('node:path');
 const contract = require('./receipt-contract.json');
 
 const runners = [
-  { directory: 'claude/agents', extension: '.md', profile: 'claude/agents/oathkeeper.md', bullet: '- ' },
-  { directory: 'agy/config/agents', extension: '.md', profile: 'agy/config/agents/oathkeeper.md', bullet: '- ' },
-  { directory: 'codex/agents', extension: '.toml', profile: 'codex/oathkeeper.config.toml', bullet: '' },
+  { directory: 'claude/agents', extension: '.md' },
+  { directory: 'agy/config/agents', extension: '.md' },
+  { directory: 'codex/agents', extension: '.toml' },
 ];
 const skillProfiles = [
   { profile: 'skills/oathkeeper/SKILL.md', bullet: '- ' },
   { profile: 'skills/oathkeeper/SKILL.claude.md', bullet: '- ' },
   { profile: 'skills/oathkeeper/SKILL.agy.md', bullet: '- ' },
-  { profile: 'skills/oathkeeper/SKILL.codex.md', bullet: '' },
+  { profile: 'skills/oathkeeper/SKILL.codex.md', bullet: '- ' },
 ];
 const roles = ['assayer', 'breaker', 'scholar', 'scout', 'scribe', 'sentinel', 'smith', 'witness'];
 
@@ -60,7 +60,7 @@ function renderReceiptContracts(root, rules = contract) {
     if (source !== output) changes.push({ file, output });
   }
 
-  for (const { directory, extension, profile, bullet } of runners) {
+  for (const { directory, extension } of runners) {
     for (const role of roles) {
       const rubricBullet = role === 'smith' ? '- ' : '';
       const lines = [
@@ -69,10 +69,6 @@ function renderReceiptContracts(root, rules = contract) {
       ];
       render(`${directory}/${role}${extension}`, lines, role);
     }
-    render(profile, [
-      [bullet + 'Before relying on any receipt, ', bullet + rules.receiptGate],
-      [bullet + 'A finding tagged [handoff:sentinel] ', bullet + rules.handoff],
-    ]);
   }
   for (const { profile, bullet } of skillProfiles) {
     render(profile, [

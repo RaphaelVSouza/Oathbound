@@ -8,19 +8,32 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
-const profiles = {
-  codex: read('codex/oathkeeper.config.toml').split("\n'''\n")[0],
-  claude: read('claude/agents/oathkeeper.md'),
-  agy: read('agy/config/agents/oathkeeper.md'),
+const runnerGuidance = Object.fromEntries(
+  ['codex', 'claude', 'agy'].map(runner => [runner, read(`skills/oathkeeper/references/${runner}.md`)]),
+);
+const workflow = read('skills/oathkeeper/references/workflow.md');
+const delegation = read('skills/oathkeeper/references/delegation.md');
+const skillVariants = {
+  portable: read('skills/oathkeeper/SKILL.md'),
+  claude: read('skills/oathkeeper/SKILL.claude.md'),
+  agy: read('skills/oathkeeper/SKILL.agy.md'),
+  codex: read('skills/oathkeeper/SKILL.codex.md'),
 };
+test('short native-session entrypoint', () => {
+  const variants = ['SKILL.md', 'SKILL.claude.md', 'SKILL.agy.md', 'SKILL.codex.md'];
+  let common;
+  for (const file of variants) {
+    const source = read(`skills/oathkeeper/${file}`);
+    assert.ok(source.trimEnd().split('\n').length <= 65, `${file}: entrypoint exceeds 65 lines`);
+    const [frontmatter, body] = source.slice(4).split('\n---\n');
+    assert.doesNotMatch(frontmatter, /^(?:allowed-tools|tools|context):/m, file);
+    const core = body.replace(/^Read \[runner guidance\].*\n/m, '').trim();
+    common ??= core;
+    assert.equal(core, common, file);
+  }
+});
+
 const roles = ['scout', 'scholar', 'scribe', 'smith', 'assayer', 'sentinel', 'breaker', 'witness'];
-const sharedWorkflow = [
-  '### Approval proportional to scope',
-  '### Review triggers',
-  '### Review evidence and fixes',
-  '### Test review in the daily workflow',
-  '### Checkpoints and ownership',
-];
 
 function section(profile, heading) {
   const start = profile.indexOf(heading + '\n');
@@ -28,18 +41,10 @@ function section(profile, heading) {
   return profile.slice(start + heading.length + 1).split(/\n#{2,3} /)[0].trim();
 }
 
-function finalReport(profile, runner) {
-  return section(profile, runner === 'codex' ? '### Final report' : '## 7. Final report');
-}
 
-test('all orchestrators preserve the same adaptive safety and reporting contract', () => {
-  const shared = section(profiles.codex, '### Adaptive selection');
-  for (const [runner, profile] of Object.entries(profiles)) {
-    assert.equal(section(profile, '### Adaptive selection'), shared, runner);
-    assert.doesNotMatch(profile, /Do not change an agent's model to retry/);
-    assert.doesNotMatch(profile, /\| Need \| Agent \| Model \|/);
-    for (const role of roles) assert.match(profile, new RegExp(`\\b${role}\\b`));
-  }
+test('delegation policy preserves the adaptive safety and reporting contract', () => {
+  const shared = section(delegation, '### Adaptive selection');
+  for (const role of roles) assert.ok(delegation.includes("`" + role + "`"), role);
   // Safety clauses are release contracts, independent of provider wording.
   assert.match(shared, /User\/project pins, organization restrictions, environment-forced settings/);
   assert.match(shared, /Never skip required review or security steps/);
@@ -53,20 +58,15 @@ test('all orchestrators preserve the same adaptive safety and reporting contract
   assert.match(shared, /For other roles, ask for their standard receipt/);
 });
 
-test('all orchestrators share the same formatted plans and numbered final report', () => {
+test('workflow reference preserves the formatted plans and numbered final report', () => {
   const messagesHeading = '### User-facing messages';
-  const messages = section(profiles.codex, messagesHeading);
+  const messages = section(workflow, messagesHeading);
   assert.doesNotMatch(messages, /^\s*```/m);
   assert.match(messages, /^\*\*PLAN\*\*\n\n1\. /m);
   assert.match(messages, /^\*\*USER GATES\*\* /m);
   assert.match(messages, /main-session-only plan, use \*\*TASK\*\*, \*\*STEPS\*\* as a numbered list, and \*\*USER GATES\*\*/);
-  const shared = finalReport(profiles.codex, 'codex');
+  const shared = section(workflow, '## 7. Final report');
   assert.doesNotMatch(shared, /^\s*```/m);
-  for (const [runner, profile] of Object.entries(profiles)) {
-    assert.equal(section(profile, messagesHeading), messages, runner);
-    assert.equal(finalReport(profile, runner), shared, runner);
-    assert.doesNotMatch(profile, /Plan format:\s+```/, runner);
-  }
   for (const label of ['RESULT', 'AGENTS', 'VALIDATIONS', 'ENVIRONMENT', 'PENDING']) {
     assert.match(shared, new RegExp(`^\\*\\*${label}\\*\\*`, 'm'));
   }
@@ -81,24 +81,18 @@ test('all orchestrators share the same formatted plans and numbered final report
   assert.match(messages, /Update it as steps start, finish, or change/);
   assert.match(messages, /If the tool is unavailable, use a short Markdown checklist/);
   assert.match(messages, /A checklist records progress\. Follow the separate approval rules/);
-  for (const [runner, profile] of Object.entries(profiles)) {
-    const body = finalReport(profile, runner);
-    assert.match(body, /An empty field is `none`/, runner);
-    assert.match(body, /mark it `SKIP`/, runner);
-    assert.match(body, /Include requested work that remains blocked/, runner);
-    assert.match(body, /Carry only unresolved items into PENDING/, runner);
-    assert.match(body, /Order PENDING by dependency/, runner);
-    assert.match(body, /after P01/, runner);
-  }
-  // A named action or its goal is the confirmation; the gate must not force a second ask.
-  for (const [runner, profile] of Object.entries(profiles)) {
-    assert.match(profile, /is the confirmation: do\s+not ask again/, runner);
-    assert.match(profile, /only for actions the user did not request/, runner);
-  }
+  assert.match(shared, /An empty field is `none`/);
+  assert.match(shared, /mark it `SKIP`/);
+  assert.match(shared, /Include requested work that remains blocked/);
+  assert.match(shared, /Carry only unresolved items into PENDING/);
+  assert.match(shared, /Order PENDING by dependency/);
+  assert.match(shared, /after P01/);
+  assert.match(workflow, /is the confirmation: do\s+not ask again/);
+  assert.match(workflow, /only for actions the user did not request/);
 });
 
 test('one role can use different complexity tiers without duplicating role definitions', () => {
-  for (const [runner, profile] of Object.entries(profiles)) {
+  for (const [runner, profile] of Object.entries(runnerGuidance)) {
     const provider = section(profile, '### Provider selection');
     const rows = provider.split('\n').filter(line => /^\| /.test(line)).slice(1);
     const preference = term => rows.find(row => row.toLowerCase().includes(term))?.split('|').map(s => s.trim());
@@ -116,26 +110,23 @@ test('one role can use different complexity tiers without duplicating role defin
 });
 
 test('runner adapters retain capability checks instead of inventing invocation support', () => {
-  assert.match(section(profiles.codex, '### Checklist tool'), /`update_plan` only when exposed and allowed.*In Plan mode.*Markdown fallback/);
-  assert.match(section(profiles.codex, '### Subagent permissions'), /inherit the parent session's sandbox.*read-only sandbox and approvals disabled/s);
-  assert.match(section(profiles.claude, '### Checklist tool'), /`TaskCreate`.*`TaskUpdate`.*`TodoWrite`/);
-  assert.match(section(profiles.agy, '### Checklist tool'), /`update_steps` when exposed/);
-  assert.match(section(profiles.codex, '### Question tool'), /`request_user_input`.*`request_user_input_async`/);
-  assert.match(section(profiles.claude, '### Question tool'), /`AskUserQuestion`/);
-  assert.match(section(profiles.agy, '### Question tool'), /`ask_question`/);
-  assert.match(profiles.claude, /^tools: .*\bWaitForMcpServers\b/m);
-  assert.match(profiles.agy, /^tools: .*\bask_permission\b/m);
-  assert.doesNotMatch(profiles.agy, /^tools: .*\b(list_permissions|swarm)\b/m);
-  assert.match(profiles.codex, /fork_turns="none"/);
+  assert.match(section(runnerGuidance.codex, '### Checklist tool'), /`update_plan` only when exposed and allowed.*In Plan mode.*Markdown fallback/);
+  assert.match(section(runnerGuidance.codex, '### Subagent permissions'), /inherit the parent session's sandbox.*read-only sandbox and approvals disabled/s);
+  assert.match(section(runnerGuidance.claude, '### Checklist tool'), /`TaskCreate`.*`TaskUpdate`.*`TodoWrite`/);
+  assert.match(section(runnerGuidance.agy, '### Checklist tool'), /`update_steps` when exposed/);
+  assert.match(section(runnerGuidance.codex, '### Question tool'), /`request_user_input`.*`request_user_input_async`/);
+  assert.match(section(runnerGuidance.claude, '### Question tool'), /`AskUserQuestion`/);
+  assert.match(section(runnerGuidance.agy, '### Question tool'), /`ask_question`/);
   for (const role of roles) {
     assert.doesNotMatch(read(`codex/agents/${role}.toml`), /^(model|model_reasoning_effort)\s*=/m);
   }
-  assert.match(profiles.claude, /model alias, not a full version ID or inherit/);
-  assert.match(profiles.claude, /per-invocation effort requires Claude Code v2\.1\.292/);
-  assert.match(profiles.agy, /session model slugs do not prove child invocation support/);
-  assert.match(profiles.agy, /tier-only invocation support, request flash for routine and pro for/);
-  assert.match(profiles.agy, /Without a child effort field, retain inherited effort/);
-  assert.match(profiles.agy, /Orchestrator has fixed effort/);
+  assert.match(runnerGuidance.codex, /fork_turns="none"/);
+  assert.match(runnerGuidance.claude, /model alias, not a full version ID or inherit/);
+  assert.match(runnerGuidance.claude, /per-invocation effort requires Claude Code v2\.1\.292/);
+  assert.match(runnerGuidance.agy, /session model slugs do not prove child invocation support/);
+  assert.match(runnerGuidance.agy, /tier-only invocation support, request flash for routine and pro for/);
+  assert.match(runnerGuidance.agy, /Without a child effort field, retain inherited effort/);
+  assert.match(runnerGuidance.agy, /Orchestrator has fixed effort/);
   for (const role of roles) {
     const frontmatter = read(`agy/config/agents/${role}.md`).split('---')[1];
     assert.doesNotMatch(frontmatter, /^(effort|reasoning_effort):/m);
@@ -143,50 +134,38 @@ test('runner adapters retain capability checks instead of inventing invocation s
   }
 });
 
-test('all orchestrators stay autonomous on clear bounded work and avoid unnecessary rounds', () => {
-  const approval = section(profiles.codex, sharedWorkflow[0]);
+test('workflow stays autonomous on clear bounded work and avoid unnecessary rounds', () => {
+  const approval = section(workflow, '### Approval proportional to scope');
   assert.match(approval, /Check mandatory approval before deciding to proceed autonomously/);
   assert.match(approval, /If no mandatory approval applies, proceed without waiting for plan OK/);
   assert.match(approval, /counts every agent started for the task across all rounds, including replacements/);
   assert.match(approval, /Following up with an existing agent uses no additional slot/);
-  const reviews = section(profiles.codex, sharedWorkflow[1]);
-  assert.match(reviews, /`sentinel`: the diff touches user input, authentication/);
-  assert.match(reviews, /`breaker`: the change alters the web interface/);
-  assert.match(reviews, /`assayer`: risk or size warrants an independent diff review/);
-  assert.match(reviews, /`witness`: independent acceptance verification is requested.*existing cap/);
-  assert.match(reviews, /failed and skipped criteria in PENDING.*receipt status is DONE/);
-  assert.match(section(profiles.codex, '### Review evidence and fixes'), /same snapshot.*Recheck the affected findings against the updated diff/s);
-  assert.match(section(profiles.codex, '### Test review in the daily workflow'), /assertions would fail if the behavior regressed/);
-  assert.match(section(profiles.codex, '### Checkpoints and ownership'), /disjoint write scopes.*reconcile agent status and the current diff/s);
-  for (const [runner, profile] of Object.entries(profiles)) {
-    for (const heading of sharedWorkflow) {
-      assert.equal(section(profile, heading), section(profiles.codex, heading), `${runner} ${heading}`);
-    }
-    assert.match(profile, /~3 closely related files/, runner);
-    assert.match(profile, /not mandatory separate subagent spawns/, runner);
-    assert.match(profile, /Proceed without waiting for plan OK/i, runner);
-    assert.match(profile, /never ask permission for required local checks/i, runner);
-    assert.match(profile, /record the open choice in `PENDING`/i, runner);
+  assert.match(section(workflow, '### Review triggers'), /final snapshot, numbered criteria, and allowed checks.*different agent from the implementer.*failed and skipped criteria in PENDING/);
+  assert.match(section(workflow, '### Review evidence and fixes'), /same snapshot.*Recheck the affected findings against the updated diff/s);
+  assert.match(section(workflow, '### Test review in the daily workflow'), /assertions would fail if the behavior regressed/);
+  assert.match(section(workflow, '### Checkpoints and ownership'), /disjoint write scopes.*reconcile agent status and the current diff/s);
+  assert.match(workflow, /not mandatory separate subagent spawns/);
+  assert.match(workflow, /never ask permission for required local checks/i);
+});
+
+test('oathkeeper keeps dependent work in the main session and preserves review gates', () => {
+  for (const [variant, content] of Object.entries(skillVariants)) {
+    const triage = section(content, '## Triage');
+    assert.match(triage, /Keep causally dependent work in the main session by default/, variant);
+    assert.match(triage, /targeted searches, focused reads, or batched checks before delegating/, variant);
+    assert.match(triage, /are not delegation triggers on their own/, variant);
+    assert.match(triage, /genuinely independent scope, a concrete need to isolate context/, variant);
+    assert.match(triage, /Default CAP: four children started per task, including replacements/, variant);
+    assert.doesNotMatch(triage, /Delegate the edit to `smith` even when it is simple|200\+ lines/, variant);
+    const verification = section(content, '## Approvals and verification');
+    for (const role of ['assayer', 'sentinel', 'breaker', 'witness']) assert.ok(verification.includes("`" + role + "`"), role);
+    assert.match(verification, /`witness` when independent acceptance is requested, required, or warranted by risk/);
+    assert.match(verification, /same snapshot.*recheck affected criteria after changes/);
   }
 });
 
-test('all orchestrators carry the smith delegation rule inside triage', () => {
-  const block = "Delegate the edit to `smith` even when it is simple, when any of these holds:\n- the target files are large (about 200+ lines each) and not yet in context, so reading them would fill the main context;\n- the same edit repeats across several files, such as runner variants of one prompt or config;\n- the main context is already long or near compaction.\nPass smith the exact text or rule, the target files, and a parity test or check as acceptance criteria. Count only hand-edited files toward the ~3-file limit; files a project script changes (such as a version bump) do not count.";
-  const triage = { codex: '### Triage and pipeline', claude: '## 1. Triage (before any agent)', agy: '## 1. Triage (before any agent)' };
-  for (const [runner, profile] of Object.entries(profiles)) {
-    assert.ok(profile.includes(block), runner);
-    assert.ok(section(profile, triage[runner]).includes(block), runner + ' triage section');
-  }
-});
-
-test('all orchestrators share request-reading and handoff rules', () => {
-  for (const heading of ['### Reading requests', '### Limits and handoffs']) {
-    const shared = section(profiles.codex, heading);
-    for (const [runner, profile] of Object.entries(profiles)) {
-      assert.equal(section(profile, heading), shared, `${runner} ${heading}`);
-    }
-  }
-  const reading = section(profiles.codex, '### Reading requests');
+test('workflow reference preserves request-reading and handoff rules', () => {
+  const reading = section(workflow, '### Reading requests');
   assert.match(reading, /two plausible readings[\s\S]*ask one short question first/);
   assert.match(reading, /name the conflict in one line, take the safer and more reversible reading/);
   assert.match(reading, /state in one line what will and will not be deleted/);
@@ -194,14 +173,12 @@ test('all orchestrators share request-reading and handoff rules', () => {
   assert.match(reading, /applies only to the conflicting item; named actions without a conflict keep the confirmation gate/);
   assert.match(reading, /approves exactly those options/);
   assert.match(reading, /longer than about 30 seconds/);
-  const limits = section(profiles.codex, '### Limits and handoffs');
+  const limits = section(workflow, '### Limits and handoffs');
   assert.match(limits, /outside the current repository[\s\S]*stop changing code/);
   assert.match(limits, /do not simulate it[\s\S]*`blocked` in PENDING/);
   assert.match(limits, /After a second identical failure, stop and report the diagnosis/);
-  for (const [runner, profile] of Object.entries(profiles)) {
-    assert.match(profile, /After pushing a release tag, confirm that its CI workflow run started/, runner);
-    assert.match(profile, /With no agents spawned, write \*\*AGENTS\*\* none \(main session only\)/, runner);
-  }
+  assert.match(workflow, /After pushing a release tag, confirm that its CI workflow run started/);
+  assert.match(workflow, /With no agents spawned, write \*\*AGENTS\*\* none \(main session only\)/);
 });
 
 test('all subagents have emoji-free standardized contracts, batching rules, and expected isolation', () => {
@@ -318,7 +295,7 @@ test('all runners preserve E1-E6 subagent alignment and orchestrator receipt gat
     }
   }
 
-  for (const [runner, profile] of Object.entries(profiles)) {
+  for (const [runner, profile] of Object.entries(skillVariants)) {
     assert.ok(profile.includes('Before relying on any receipt, read STATUS, CONFIDENCE, COVERAGE (when present) and GAPS.'), `${runner} receipt gate`);
     assert.ok(profile.includes('An empty reply or a receipt missing an envelope field is unverified: re-request it once, then report it.'), `${runner} empty reply gate`);
     assert.ok(profile.includes('A finding tagged [handoff:sentinel] in an assayer receipt triggers sentinel'), `${runner} handoff trigger`);
@@ -337,7 +314,7 @@ test('receipt renderer replaces stale rules across runners and is idempotent', t
     receiptGate: contract.receiptGate + ' Verify the revision.',
   };
   const changes = renderReceiptContracts(root, rules);
-  assert.equal(changes.length, roles.length * 3 + 7);
+  assert.equal(changes.length, roles.length * 3 + 4);
 
   const fixture = path.join(root, '.scratch', 'receipt-contract-' + randomUUID());
   fs.mkdirSync(fixture, { recursive: true });
@@ -356,48 +333,18 @@ test('receipt renderer replaces stale rules across runners and is idempotent', t
   assert.deepEqual(renderReceiptContracts(fixture, rules), []);
 });
 
-test('oathkeeper skill mirrors orchestrator contracts and stays user-invoked only', () => {
-  const examplesLink = '\n\nConsult [report examples](references/report-examples.md) when a worked example would help format the final report.';
-  const skillVariants = {
-    portable: read('skills/oathkeeper/SKILL.md'),
-    claude: read('skills/oathkeeper/SKILL.claude.md'),
-    agy: read('skills/oathkeeper/SKILL.agy.md'),
-    codex: read('skills/oathkeeper/SKILL.codex.md'),
-  };
+test('oathkeeper is explicit and loads the policy references only when needed', () => {
   for (const [variant, content] of Object.entries(skillVariants)) {
     assert.match(content, /^name: oathkeeper$/m, variant);
     assert.match(content, /Explicit user invocation only\./, variant);
     assert.match(content, /Activate only on explicit user invocation/, variant);
-    assert.match(content, /same session until the user asks to stop/, variant);
-    assert.match(content, /If invoked by itself, confirm activation and wait for a task/, variant);
-    assert.match(content, /When delegation is unavailable, continue authorized checks and work in the main session/, variant);
-    assert.match(content, /required independent check that could not run in `PENDING`/, variant);
-    if (variant !== 'codex') {
-      assert.match(content, /^disable-model-invocation: true$/m, variant);
-    }
-    for (const heading of ['### User-facing messages', '### Adaptive selection', '### Reading requests', '### Limits and handoffs', ...sharedWorkflow]) {
-      assert.equal(section(content, heading), section(profiles.codex, heading), `${variant} ${heading}`);
-    }
-    const report = finalReport(content, variant);
-    assert.ok(report.endsWith(examplesLink), `${variant} final report links to examples`);
-    assert.equal(
-      report.slice(0, -examplesLink.length),
-      finalReport(profiles.codex, 'codex'),
-      `${variant} final report`
-    );
-    assert.doesNotMatch(content, /Plan format:\s+```/, variant);
-    assert.ok(content.includes('Before relying on any receipt, read STATUS, CONFIDENCE, COVERAGE (when present) and GAPS.'), `${variant} receipt gate`);
-    assert.ok(content.includes('A finding tagged [handoff:sentinel] in an assayer receipt triggers sentinel'), `${variant} handoff trigger`);
-    for (const role of roles) assert.match(content, new RegExp(`\\b${role}\\b`), `${variant} ${role}`);
-  }
-  for (const runner of ['claude', 'agy', 'codex']) {
-    assert.equal(section(skillVariants[runner], '### Question tool'), section(profiles[runner], '### Question tool'), runner);
-    assert.equal(section(skillVariants[runner], '### Checklist tool'), section(profiles[runner], '### Checklist tool'), runner);
-    assert.equal(
-      section(skillVariants[runner], '### Provider selection'),
-      section(profiles[runner], '### Provider selection'),
-      `${runner} provider selection`
-    );
+    assert.match(content, /current native session until the user asks to stop/, variant);
+    assert.match(content, /continue permitted work and report required independent checks that could not run in `PENDING`/, variant);
+    if (variant !== 'codex') assert.match(content, /^disable-model-invocation: true$/m, variant);
+    const links = [...content.matchAll(/\]\(references\/([^)]*)\)/g)].map(match => match[1]);
+    assert.deepEqual(links, ['workflow.md', 'delegation.md', 'report-examples.md',
+      ...(variant === 'portable' ? [] : [`${variant}.md`])], variant);
+    assert.match(section(content, '## Read only when needed'), /before spawning/);
   }
   for (const [runner, heading, constraint] of [
     ['claude', '### Dynamic Workflows', /Count its four agents against the task cap/],
@@ -407,8 +354,7 @@ test('oathkeeper skill mirrors orchestrator contracts and stays user-invoked onl
     ['codex', '### Subagent permissions', /read-only sandbox and approvals disabled/],
     ['codex', '### Agent lifecycle', /v2.*`followup_task`.*v1.*`send_input`.*`resume_agent`.*`wait_agent`.*`close_agent`/s],
   ]) {
-    const guidance = section(skillVariants[runner], heading);
-    assert.equal(guidance, section(profiles[runner], heading), runner);
+    const guidance = section(runnerGuidance[runner], heading);
     assert.match(guidance, constraint, runner);
   }
   const openaiYaml = read('skills/oathkeeper/agents/openai.yaml');

@@ -1,6 +1,22 @@
-# Oathkeeper final report examples
+# Oathkeeper checkpoint and final report examples
 
-These reports use fictional repositories and outcomes. Use the layout with the facts from the current task.
+These examples use fictional repositories and outcomes. Adapt them to the facts from the current task.
+
+## Checkpoint before a handoff
+
+A checkpoint is a working note, not a final report or a new receipt format. For complex work, keep it in the approved writable plan or spec, or in chat. The main session updates it at meaningful transitions. Subagents return their usual receipts; point the next reviewer to the relevant evidence rather than forwarding the entire conversation.
+
+Example: implementation is complete and independent verification is next.
+
+- **Approved scope and decision:** Trim trailing whitespace from unquoted values in `src/parser.js`; preserve whitespace inside quotes. No public API change.
+- **Snapshot:** Base `71ac4f0`, reviewed head `9bf27d1`. Inspect `git diff 71ac4f0..9bf27d1 -- src/parser.js test/parser.test.js` for the exact change.
+- **Completed work and evidence:** `smith` changed `src/parser.js` and `test/parser.test.js`. Its receipt reports that `node --test test/parser.test.js` passed at `9bf27d1`. The two whitespace assertions in `test/parser.test.js` show why the patch is ready for independent verification, not why acceptance is already complete.
+- **Active agents and write ownership:** No active agents. `smith` finished its bounded edit and no longer owns either path. The main session owns integration and any next edits. One slot remains in the approved delegation budget.
+- **Blocker and next authorized action:** C1 (trim unquoted values) and C2 (preserve quoted whitespace) still need independent verification. Give `witness` the snapshot, C1/C2, and the allowed test command. If `witness` is unavailable, report the missing independent check in `PENDING` rather than treating the implementer's result as independent.
+
+On resume, reconcile agent status and compare the current diff with the recorded snapshot, including relevant uncommitted changes. If a new edit only changes the unquoted-value branch, recheck C1; retain any existing C2 verdict only after confirming its code and evidence are unaffected. If no independent verdict exists yet, run both criteria against the current snapshot. Update the checkpoint with the observed results and continue the first unfinished authorized step.
+
+The remaining examples show final reports.
 
 ## Completed work
 
