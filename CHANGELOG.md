@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.101] - 2026-12-04
+
+- Summarizes native hook changes during installation instead of printing binary bytes as text.
+
 ## [0.50.0-alpha.100] - 2026-12-04
 
 - Clarifies the bounded subagent briefing and invalid Read-limit diagnostics.

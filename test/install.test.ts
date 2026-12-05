@@ -637,6 +637,45 @@ test('Windows Codex reinstall replaces old native hooks and preserves custom set
   assert.equal(fs.readFileSync(hooksPath, 'utf8'), installed);
 });
 
+test('CLI upgrade summarizes native binary changes without printing their bytes', t => {
+  const { execFileSync } = require('node:child_process');
+  const root = fixtureDir('oathbound-install-binary-diff-');
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const binName = process.platform === 'win32' ? 'oathbound-hook.exe' : 'oathbound-hook';
+  const source = path.join(root, binName);
+  const original = Buffer.from([0x4d, 0x5a, 0x00, 0xff]);
+  const updated = Buffer.from([0x4d, 0x5a, 0x00, 0xfe, 0x1b]);
+  const installCli = (runner: string) => execFileSync(process.execPath, [
+    path.join(__dirname, '..', 'tools', 'install.ts'), '--global', '--runner', runner, '--upgrade'
+  ], { encoding: 'utf8', env: { ...process.env, HOME: root, USERPROFILE: root, OATHBOUND_NATIVE_BIN: source } });
+  const runners = [
+    ['claude', `.oathbound/claude-hooks/${binName}`],
+    ['codex', `.codex/hooks/${binName}`]
+  ];
+  fs.writeFileSync(source, original);
+  for (const [runner, relative] of runners) {
+    installCli(runner);
+    assert.deepEqual(fs.readFileSync(path.join(root, relative)), original);
+  }
+
+  fs.writeFileSync(source, updated);
+  for (const [runner, relative] of runners) {
+    const output = installCli(runner);
+    assert.doesNotMatch(output, /[\u0000\u001b\ufffd]/u, `${runner} must not print binary bytes`);
+    assert.ok(output.includes(`diff ${relative}: binary file differs (4 -> 5 bytes)`), output);
+    assert.deepEqual(fs.readFileSync(path.join(root, relative)), updated);
+  }
+
+  const localAgent = path.join(root, '.codex', 'agents', 'scout.toml');
+  fs.appendFileSync(localAgent, '\n# keep this local comment\n');
+  const localContent = fs.readFileSync(localAgent, 'utf8');
+  const output = installCli('codex');
+  assert.match(output, /diff \.codex\/agents\/scout\.toml \(lines /);
+  assert.match(output, /^    -# keep this local comment$/m);
+  assert.doesNotMatch(output, /binary file differs/);
+  assert.equal(fs.readFileSync(localAgent, 'utf8'), localContent);
+});
+
 test('--prune requires --global and removes old versions only when --prune is passed', t => {
   assert.throws(
     () => parseArgs(['--project', '.', '--prune']),

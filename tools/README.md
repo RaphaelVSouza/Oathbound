@@ -68,7 +68,7 @@ Supported options:
 - `--global`: Installs Claude and agy agents and stores the manifest and Claude agent guards in `~/.oathbound/`.
 - `--project <dir>`: Installs into a specific project directory.
 - `--runner all|claude|agy|codex`: Selects the target runner. Select `codex` to install its agents. With `--global`, also installs `oathbound-hook` under `~/.codex/hooks/` and merges `~/.codex/hooks.json`. `all` includes Claude and agy.
-- `--upgrade`: Updates an existing installation, displaying the diff.
+- `--upgrade`: Updates an existing installation, displaying text diffs and a size summary for changed native binaries.
 - `--audit-docs`: Installs documentation audit configuration.
 - `--no-dedupe-skills`: Disables automatic skill deduplication.
 - `--exclude-skills <list>`: Comma-separated Oathbound skill names to omit during install.

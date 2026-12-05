@@ -28,11 +28,13 @@ function sha256(content: Buffer | string): string {
   return crypto.createHash('sha256').update(content).digest('hex');
 }
 
-function printContentDiff(relative: string, current: Buffer | string, next: Buffer | string): void {
-  const currentBuf = Buffer.isBuffer(current) ? current : Buffer.from(current);
-  const nextBuf = Buffer.isBuffer(next) ? next : Buffer.from(next);
-  const currentText = currentBuf.toString('utf8');
-  const nextText = nextBuf.toString('utf8');
+function printContentDiff(relative: string, current: Buffer, next: Buffer, isBinary = false): void {
+  if (isBinary) {
+    console.log(`    diff ${relative}: binary file differs (${current.length} -> ${next.length} bytes)`);
+    return;
+  }
+  const currentText = current.toString('utf8');
+  const nextText = next.toString('utf8');
   if (currentText === nextText) return;
   const before = currentText.replace(/\r\n/g, '\n').split('\n');
   const after = nextText.replace(/\r\n/g, '\n').split('\n');
@@ -728,13 +730,13 @@ function install(options: InstallOptions) {
     }
   }
 
-  const plannedFiles = new Map<string, { content: Buffer | string; isMerge?: boolean }>();
+  const plannedFiles = new Map<string, { content: Buffer | string; isMerge?: boolean; isBinary?: boolean }>();
 
   if (runner === 'codex') {
     if (isGlobal) {
       const nativeHookSrc = findNativeHookBinary(sourceRoot);
       const nativeBinName = nativeHookBinName();
-      plannedFiles.set(`.codex/hooks/${nativeBinName}`, { content: fs.readFileSync(nativeHookSrc) });
+      plannedFiles.set(`.codex/hooks/${nativeBinName}`, { content: fs.readFileSync(nativeHookSrc), isBinary: true });
 
       const codexHooksTemplatePath = path.join(sourceRoot, 'codex', 'hooks.json');
       if (fs.existsSync(codexHooksTemplatePath)) {
@@ -822,7 +824,7 @@ function install(options: InstallOptions) {
     }
     const nativeHookSrc = findNativeHookBinary(sourceRoot);
     const nativeBinName = nativeHookBinName();
-    plannedFiles.set(`${hookDir}/${nativeBinName}`, { content: fs.readFileSync(nativeHookSrc) });
+    plannedFiles.set(`${hookDir}/${nativeBinName}`, { content: fs.readFileSync(nativeHookSrc), isBinary: true });
     const hooksDir = path.join(sourceRoot, 'claude', 'hooks');
     if (!isGlobal && fs.existsSync(hooksDir)) {
       for (const file of fs.readdirSync(hooksDir)) {
@@ -1020,7 +1022,7 @@ function install(options: InstallOptions) {
       const oldRecordedHash = oldFilesMap.get(relPath);
 
       if (currentHash !== newHash) {
-        printContentDiff(relPath, currentBuf, newContentBuf);
+        printContentDiff(relPath, currentBuf, newContentBuf, item.isBinary);
         if (currentHash !== oldRecordedHash) {
           preservedFiles.push(relPath);
           continue;
@@ -1035,7 +1037,7 @@ function install(options: InstallOptions) {
     if (fs.existsSync(fullPath) && item.isMerge && options.upgrade) {
       const currentBuf = fs.readFileSync(fullPath);
       if (sha256(currentBuf) !== sha256(newContentBuf)) {
-        printContentDiff(relPath, currentBuf, newContentBuf);
+        printContentDiff(relPath, currentBuf, newContentBuf, item.isBinary);
       }
     }
 
