@@ -120,6 +120,55 @@ Limits:
 - A URL can carry data to the site it names, up to that budget. Use `webfetch` rules if that matters. Rely on them only for whole hosts: percent-encoded paths can bypass path rules.
 - `websearch` is separate: its queries are free text, with no quota or content check.
 
+## Subagent monitor
+
+The plugin watches the `oathbound-*` sessions of the open location for loops and stalls ([ADR-0031](../adr/0031-opencode-subagent-monitor.md)). It is on by default and makes no model call while all is well.
+
+- **Repeated call:** after three identical calls in a row with an identical result (or error), the fourth is refused. Elapsed and clock times are ignored when comparing results, but other varying output (random ids, temp paths) still hides a loop. The monitor never stops anything else.
+- **Refused call repeated:** the parent is alerted once when the child repeats a call the monitor refused, or when other checks refuse the same call more than `repeats` times in a row.
+- **Stall:** the parent session gets one alert per incident for a long tool call or no activity. Long background commands are reported together, at most three alerts per session. A rate-limit wait that OpenCode announced does not count as inactivity. An alert to an idle parent is expected to wake it, which costs one turn.
+- A session waiting for a permission or a form is skipped.
+
+Options, with their defaults:
+
+```jsonc
+{
+  "plugins": [
+    {
+      "package": "./plugins/oathbound",
+      "options": {
+        "monitor": {
+          "repeats": 3,       // identical outcomes before the next call is refused
+          "callSeconds": 600, // one tool call running
+          "idleSeconds": 300, // no activity and no call running
+          "jobSeconds": 3600, // background command running
+          "checkSeconds": 30  // how often to check, at most 86400
+        }
+      }
+    }
+  ]
+}
+```
+
+Set `"monitor": false` to turn it off. An invalid value is reported with `console.error`, which you may never see, and its default is used.
+
+Limits:
+
+- Alternating loops (A, B, A, B) are not caught, nor are repeats whose result changes.
+- A legitimate repeat with an unchanged result, such as checking a status, is refused too.
+- A stall alert does not stop the subagent. To stop it, interrupt its session.
+
+### Agent log
+
+Entries are JSON lines in `opencode-agents.jsonl`, in `AGENT_AUDIT_DIR` or `~/.oathbound/state`. When the file would exceed `maxKilobytes` (default 1024), it is renamed to `opencode-agents.jsonl.1`, replacing the previous one. Set the plugin option `"agentLog": false` to turn the log off, or `"agentLog": { "maxKilobytes": 1024 }` to size it.
+
+Every entry has `time` and `kind`. No prompts, paths or message content are recorded.
+
+| `kind` | Other fields |
+| --- | --- |
+| `alert` | `reason` (`call`, `idle`, `job` or `loop`), `session`, `parent`, `agent` |
+| `loop-refused` | `session`, `agent`, `tool` |
+
 ## Differences from Claude Code
 
 - Agent IDs are `oathbound-<role>`, not `oathbound:<role>`.

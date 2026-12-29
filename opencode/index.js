@@ -186,12 +186,28 @@ export function createRouter({ routes, warn = console.error }) {
   };
 }
 
-// Runs for the life of the plugin. A failure only leaves deleted sessions counted.
-async function forgetDeletedSessions(ctx, budget) {
+// Runs until the plugin is unloaded. A failure only leaves deleted sessions counted.
+async function forgetDeletedSessions(ctx, budget, signal) {
   try {
-    for await (const event of ctx.event.subscribe({ types: ['session.deleted'] })) budget.forget(event.data?.sessionID);
+    for await (const event of ctx.event.subscribe({ types: ['session.deleted'], signal })) budget.forget(event.data?.sessionID);
   } catch (error) {
-    console.error(`Oathbound: session deletions cannot be followed (${error?.message ?? error}).`);
+    if (!signal.aborted) console.error(`Oathbound: session deletions cannot be followed (${error?.message ?? error}).`);
+  }
+}
+
+// The monitor is optional, and a failure in it costs nothing else.
+async function setupMonitor(ctx, disposers, openLog) {
+  // Switched off, the module is not even loaded.
+  if (ctx.options?.monitor === false) return;
+  try {
+    const { createMonitor, readMonitorSettings } = await import('./monitor.js');
+    const options = readMonitorSettings(ctx.options);
+    const monitor = createMonitor({ ctx, options, log: await openLog() });
+    await ctx.tool.hook('execute.before', monitor.before);
+    await ctx.tool.hook('execute.after', monitor.after);
+    disposers.push(monitor.listen());
+  } catch (error) {
+    console.error(`Oathbound: the monitor could not be set up (${error?.message ?? error}).`);
   }
 }
 
@@ -242,12 +258,25 @@ export default {
       }
     });
 
-    // The page tool, the tool filter and routes go last, so that no failure in them can cost the guard, agents or skills.
+    const disposers = [];
+    const cleanup = () => {
+      for (const dispose of disposers) {
+        try {
+          dispose();
+        } catch (error) {
+          console.error(`Oathbound: cleanup failed (${error?.message ?? error}).`);
+        }
+      }
+    };
+
+    // The page tool, the tool filter, the monitor and routes go last, so that no failure in them can cost the guard, agents or skills.
     try {
       const { createBudget, createPageTool } = await import('./page.js');
       const budget = createBudget();
       const tool = createPageTool({ permission: ctx.permission, budget });
-      forgetDeletedSessions(ctx, budget);
+      const controller = new AbortController();
+      disposers.push(() => controller.abort());
+      forgetDeletedSessions(ctx, budget, controller.signal);
       await ctx.tool.transform((editor) => {
         // An exception escaping a transform makes OpenCode disable the whole plugin.
         try {
@@ -278,9 +307,13 @@ export default {
       }
     }
 
+    let log;
+    const openLog = () => log ??= import('./agent-log.js').then(({ openAgentLog }) => openAgentLog(ctx.options));
+    await setupMonitor(ctx, disposers, openLog);
+
     try {
       const router = ctx.options?.routes === undefined ? null : createRouter({ routes: ctx.options.routes });
-      if (!router) return;
+      if (!router) return cleanup;
       // The transform goes last: without it no `route` is advertised, which leaves the hooks inert.
       await ctx.tool.hook('execute.before', router.before);
       await ctx.tool.hook('execute.after', router.after);
@@ -291,11 +324,12 @@ export default {
       try {
         tools = await ctx.tool.list();
       } catch {
-        return;
+        return cleanup;
       }
       router.verify(tools);
     } catch (error) {
       console.error(`Oathbound: model routes could not be set up (${error?.message ?? error}).`);
     }
+    return cleanup;
   },
 };

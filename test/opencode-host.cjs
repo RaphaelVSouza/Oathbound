@@ -1,0 +1,90 @@
+'use strict';
+
+// Test doubles for the OpenCode agent modules. No test here waits for real time.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { findNativeHookBinary, stageOpencodePackage } = require('../tools/build-plugin.cjs');
+
+const ROOT = path.resolve(__dirname, '..');
+const load = (file) => import(pathToFileURL(path.join(ROOT, 'opencode', file)).href);
+const DIR = '/project';
+const T0 = 1_000_000_000;
+const hasBinary = (() => { try { findNativeHookBinary(ROOT); return true; } catch { return false; } })();
+const needsBinary = { skip: hasBinary ? false : 'native hook binary not built' };
+
+function tmp(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oathbound-ag-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+// A host with a manual clock and a manual interval: nothing here waits for real time.
+function host({ sessions = {}, contexts = {}, models = [] } = {}) {
+  const clock = { at: T0 };
+  const sent = [];
+  const logged = [];
+  const intervals = new Set();
+  const ctx = {
+    location: { directory: DIR },
+    session: {
+      get: async ({ sessionID }) => {
+        if (!sessions[sessionID]) throw new Error('not found');
+        return { id: sessionID, location: { directory: DIR }, time: {}, ...sessions[sessionID] };
+      },
+      context: async ({ sessionID }) => contexts[sessionID] ?? [],
+      synthetic: async (input) => { sent.push(input); },
+    },
+    model: { list: async () => ({ data: models }) },
+    event: { subscribe: async function* () {} },
+  };
+  return {
+    ctx, clock, sent, logged, sessions, contexts, intervals,
+    log: (entry) => logged.push(entry),
+    now: () => clock.at,
+    timers: {
+      setInterval: (callback) => { const handle = { callback }; intervals.add(handle); return handle; },
+      clearInterval: (handle) => intervals.delete(handle),
+    },
+  };
+}
+
+// Runs the built plugin's setup and its cleanup; returns the hooks it registered.
+async function pluginSetup(t) {
+  const out = tmp(t);
+  stageOpencodePackage(out, ROOT);
+  const { default: plugin } = await import(pathToFileURL(path.join(out, 'index.js')).href);
+  return async (options) => {
+    const hooks = [];
+    const subscriptions = [];
+    const h = host();
+    const add = (domain) => async (name) => { hooks.push(`${domain}.${name}`); };
+    h.ctx.options = { agentLog: false, ...options };
+    h.ctx.session.hook = add('session');
+    h.ctx.tool = { hook: add('tool'), transform: async () => {}, list: async () => [] };
+    h.ctx.agent = { transform: async () => {} };
+    h.ctx.skill = { transform: async () => {} };
+    h.ctx.event.subscribe = async function* (input) { subscriptions.push(input.signal); };
+    const cleanup = await plugin.setup(h.ctx);
+    assert.equal(typeof cleanup, 'function');
+    await settle();
+    cleanup();
+    // The page tool follows events too; the monitor adds one when it is on.
+    assert.equal(subscriptions.length, 1 + (options.monitor !== false));
+    assert.equal(subscriptions.filter((signal) => !signal?.aborted).length, 0);
+    return hooks.sort();
+  };
+}
+
+// The hooks of `after` that `before` does not account for.
+function added(before, after) {
+  const rest = [...after];
+  for (const name of before) rest.splice(rest.indexOf(name), 1);
+  return rest;
+}
+
+module.exports = { DIR, T0, added, host, load, needsBinary, pluginSetup, settle, tmp };
