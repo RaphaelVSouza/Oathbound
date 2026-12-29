@@ -159,6 +159,19 @@ test('parseArgs limits dry-run and uninstall to opencode', () => {
   assert.throws(() => install({ runner: 'all', dryRun: true, global: true }), /require --runner opencode/);
 });
 
+test('installer reports retired agent files without touching them', needsBinary, (t) => {
+  const home = tmp(t);
+  const agents = path.join(home, '.config', 'opencode', 'agents');
+  fs.mkdirSync(agents, { recursive: true });
+  for (const name of ['oathkeeper.md', 'notary.md', 'smith.md']) fs.writeFileSync(path.join(agents, name), 'mine');
+
+  const result = install({ runner: 'opencode', global: true, homeDir: home });
+  assert.deepEqual(result.retired, [path.join(agents, 'oathkeeper.md'), path.join(agents, 'notary.md')]);
+  for (const name of ['oathkeeper.md', 'notary.md', 'smith.md']) {
+    assert.equal(fs.readFileSync(path.join(agents, name), 'utf8'), 'mine');
+  }
+});
+
 test('installer dry-runs, installs, preserves local edits, upgrades and uninstalls', needsBinary, (t) => {
   const home = tmp(t);
   const configDir = path.join(home, '.config', 'opencode');

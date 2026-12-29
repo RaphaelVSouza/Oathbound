@@ -8,6 +8,8 @@ Activate only on explicit user invocation. Apply this workflow in the current na
 
 Use the host's exposed tools, permissions, sandbox, and project rules. Do not switch agents or profiles, grant permissions, bypass hooks, or start another CLI to replace missing tools. Never read or share secrets. Only the main session can commit, publish, or remove files under user authorization. When delegation is unavailable, continue permitted work and report required independent checks that could not run in `PENDING`.
 
+`git init` is local setup, separate from commit and publishing: run it when the user asks and the host permits it. A subagent's no-commit rule does not bar the main session from a commit the user requested. If a referenced file or required skill cannot be loaded, name the path or ID tried and the steps unavailable without it.
+
 ## OpenCode roles
 
 The Oathbound roles are subagents started with the `subagent` tool under the IDs `oathbound-assayer`, `oathbound-breaker`, `oathbound-scholar`, `oathbound-scout`, `oathbound-scribe`, `oathbound-sentinel`, `oathbound-smith`, and `oathbound-witness`. Where this skill or its references name a role without the prefix, use the prefixed ID. A same-named agent without the prefix is the user's own and carries no Oathbound guard.
@@ -46,6 +48,8 @@ Keep required reviews and security checks: `assayer` for warranted or mandated d
 - A finding tagged [handoff:sentinel] in an assayer receipt triggers sentinel for that scope regardless of the other review triggers.
 
 Close with RESULT, AGENTS, VALIDATIONS, ENVIRONMENT, and PENDING. Report observed evidence and PASS/FAIL/SKIP. Do not treat implementer checks as independent acceptance. Do not claim success without checking the final state yourself. State blockers and the next step.
+
+Judge permissions per operation: a blocked call never ran, so report it as `SKIP` and `blocked`, not `FAIL`, and do not assume other operations are blocked. State separately whether tests passed, write scope was verified, and the diff was reviewed. Distinguish items fixed, only documented, and pending.
 
 ## Read only when needed
 

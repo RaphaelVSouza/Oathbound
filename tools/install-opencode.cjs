@@ -8,6 +8,9 @@ const { stageOpencodePackage } = require('./build-plugin.cjs');
 
 const sha256 = (content) => crypto.createHash('sha256').update(content).digest('hex');
 
+// Agents of earlier Oathbound versions, whose own permission rules override the current workflow.
+const RETIRED_AGENTS = ['oathkeeper', 'notary', 'herald'];
+
 function listFiles(dir, prefix = '') {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const rel = prefix + entry.name;
@@ -55,15 +58,21 @@ function removeEmptyDirs(dir) {
   if (fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
 }
 
+// Only checks that the files exist; user agents are never read, moved or removed.
+function findRetiredAgents(pluginDir) {
+  const agentsDir = path.join(path.dirname(path.dirname(pluginDir)), 'agents');
+  return RETIRED_AGENTS.map((id) => path.join(agentsDir, `${id}.md`)).filter((file) => fs.existsSync(file));
+}
+
 /**
  * Installs, upgrades or uninstalls the OpenCode plugin directory. OpenCode configuration, user agents
- * and user skills are never read or written.
+ * and user skills are never read or written; retired Oathbound agent files are only reported.
  *
  * @param {object} options `global`, `project`, `homeDir`, `root`, `upgrade`, `uninstall`, `dryRun`,
  *   `sourceRoot`, `excludeSkills`, `includeSkills`, `keepRedundantSkills`.
  * @returns {{targetRoot: string, pluginDir: string, manifestPath: string, dryRun: boolean,
- *   uninstall: boolean, written: string[], removed: string[], preserved: string[], outdated: string[]}}
- *   Paths in the lists are relative to `pluginDir`.
+ *   uninstall: boolean, written: string[], removed: string[], preserved: string[], outdated: string[], retired: string[]}}
+ *   Paths in the lists are relative to `pluginDir`, except `retired`, which holds full paths.
  * @throws {Error} When the plugin directory is a link or holds files Oathbound did not install,
  *   when there is nothing to uninstall, or when the package cannot be built.
  */
@@ -71,12 +80,13 @@ function installOpencode(options) {
   const { root, pluginDir } = resolveTargets(options);
   const manifestPath = path.join(root, '.oathbound', 'opencode-manifest.json');
   const dryRun = Boolean(options.dryRun);
-  const result = { targetRoot: root, pluginDir, manifestPath, dryRun, uninstall: Boolean(options.uninstall), written: [], removed: [], preserved: [], outdated: [] };
+  const result = { targetRoot: root, pluginDir, manifestPath, dryRun, uninstall: Boolean(options.uninstall), written: [], removed: [], preserved: [], outdated: [], retired: [] };
 
   if (fs.lstatSync(pluginDir, { throwIfNoEntry: false })?.isSymbolicLink()) {
     throw new Error(`Refusing to modify a linked plugin directory: ${pluginDir}`);
   }
   const manifest = readManifest(manifestPath, pluginDir);
+  if (!options.uninstall) result.retired = findRetiredAgents(pluginDir);
   const recorded = new Map((manifest?.files || []).map((file) => [file.path, file.sha256]));
   const hashAt = (rel) => {
     const full = insidePlugin(pluginDir, rel);
@@ -171,6 +181,9 @@ function formatReport(result) {
     lines.push('Agents are registered as oathbound-<role>. Your OpenCode configuration was not changed.');
     lines.push('If your permissions deny skills by default, add one allow rule per skill you want:');
     lines.push('  { "action": "skill", "resource": "<skill-id>", "effect": "allow" }');
+  }
+  for (const file of result.retired) {
+    lines.push(`Warning: ${file} may belong to an earlier Oathbound version. Review it and move it out of the agents folder.`);
   }
   if (result.dryRun) lines.push('Dry run: nothing was changed.');
   return lines.join('\n');

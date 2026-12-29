@@ -53,6 +53,10 @@ Run checks once a diff exists. If a required role is unavailable, perform author
 
 Give `witness` the final snapshot, numbered criteria, and allowed checks. Use a different agent from the implementer and confirm one verdict per criterion. Keep failed and skipped criteria in PENDING even if the receipt status is DONE. Recheck stale evidence with the same witness where possible. Report unavailable required independence even when local checks pass.
 
+### Scope check without Git
+
+In a folder without a Git repository, record each file's path and content hash before delegating writes, leaving out dependency and build folders. Afterwards, compare created, changed, and removed files with the assigned paths. A partial copy does not prove that nothing else changed. If the inventory or comparison cannot run, report write scope as not verified. Do not run `git init` just to get this check.
+
 ### Review evidence and fixes
 
 Give reviewers the same snapshot (base and head, or scoped diff and relevant new files), owned paths, and acceptance criteria. Recheck the snapshot after changes. Choose review perspectives that fit the diff.
