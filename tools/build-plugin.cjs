@@ -169,7 +169,7 @@ function writeOpencodePackage(ctx, nativeBin, options) {
   copySkillsForRunner('opencode', path.join(out, 'skills'), sourceRoot, options);
   write('package.json', { name: 'oathbound', version, type: 'module', private: true, exports: { '.': './index.js' } });
   copy('opencode/index.js', 'index.js');
-  copy('opencode/guard.js', 'guard.js');
+  for (const file of ['guard.js', 'secrets.js']) copy(`opencode/${file}`, file);
   const agents = {};
   const agentsSrc = path.join(sourceRoot, 'claude', 'agents');
   fs.mkdirSync(path.join(out, 'agents'));

@@ -75,6 +75,14 @@ test('the opencode package is self-contained and keeps overrides out of other ho
   assert.equal(fs.existsSync(path.join(repoOut, 'skills/oathkeeper/SKILL.opencode.md')), false);
 });
 
+test('every OpenCode plugin module ships and loads from the built package', needsBinary, async (t) => {
+  const out = tmp(t);
+  stageOpencodePackage(out, ROOT);
+  // Listed from the sources, so a module left out of the copy list fails here.
+  const modules = fs.readdirSync(path.join(ROOT, 'opencode')).filter((name) => name.endsWith('.js'));
+  for (const file of modules) await import(pathToFileURL(path.join(out, file)).href);
+});
+
 test('the guard adapter allows, denies and fails open like a Claude command hook', async (t) => {
   const { runGuard } = await load('guard.js');
   const dir = tmp(t);
@@ -381,7 +389,7 @@ test('an update OpenCode does not apply is warned about once and never throws', 
 // The default export reads the files the build places beside it, so stage a minimal copy of them.
 async function setupPlugin(t, options, { tools = new Map([['subagent', subagentTool()]]), toolDomain = {} } = {}) {
   const dir = tmp(t);
-  for (const file of ['index.js', 'guard.js']) fs.copyFileSync(path.join(ROOT, 'opencode', file), path.join(dir, file));
+  for (const file of ['index.js', 'guard.js', 'secrets.js']) fs.copyFileSync(path.join(ROOT, 'opencode', file), path.join(dir, file));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
   fs.writeFileSync(path.join(dir, 'policy.json'), JSON.stringify({
     binary: 'absent',
@@ -414,9 +422,15 @@ async function setupPlugin(t, options, { tools = new Map([['subagent', subagentT
   return { seen, tools, errors: errors.filter((message) => !/guard binary missing/.test(message)) };
 }
 
-test('setup without routes registers only the guard', async (t) => {
+const BASE_HOOKS = ['execute.before', 'execute.after', 'execute.before'];
+// As OpenCode runs them: each in registration order, until one refuses.
+const runBefore = (hooks) => async (event) => {
+  for (const [name, handler] of hooks) if (name === 'execute.before') await handler(event);
+};
+
+test('setup without routes registers only the guard and the secret guard', async (t) => {
   const { seen, errors } = await setupPlugin(t, {});
-  assert.deepEqual(seen.hooks.map(([name]) => name), ['execute.before']);
+  assert.deepEqual(seen.hooks.map(([name]) => name), BASE_HOOKS);
   assert.equal(seen.transforms, 0);
   assert.deepEqual(seen.agents, ['oathbound-x']);
   assert.deepEqual(seen.skills, ['sk']);
@@ -425,11 +439,11 @@ test('setup without routes registers only the guard', async (t) => {
 
 test('setup with routes registers routing after the guard, which still runs first', async (t) => {
   const { seen, tools, errors } = await setupPlugin(t, { routes: ROUTES });
-  assert.deepEqual(seen.hooks.map(([name]) => name), ['execute.before', 'execute.before', 'execute.after']);
+  assert.deepEqual(seen.hooks.map(([name]) => name), [...BASE_HOOKS, 'execute.before', 'execute.after']);
   assert.equal(seen.transforms, 1);
   assert.equal(Object.hasOwn(tools.get('subagent').input.fields, 'route'), true);
   assert.deepEqual(errors, []);
-  const guard = seen.hooks[0][1];
+  const guard = runBefore(seen.hooks);
   await assert.rejects(guard({ tool: 'subagent', agent: 'oathbound-x', input: { route: 'fast' } }), /not available/);
 });
 
@@ -442,14 +456,15 @@ test('setup warns when the subagent tool is missing', async (t) => {
 test('a failure while setting up routes keeps the guard, agents and skills', async (t) => {
   const hooks = [];
   const failingAfter = async (name, handler) => {
-    if (name === 'execute.after') throw new Error('no after hook');
+    // The first `execute.after` belongs to the secret guard; the second one to the routes.
+    if (name === 'execute.after' && hooks.some(([seen]) => seen === name)) throw new Error('no after hook');
     hooks.push([name, handler]);
   };
   const cases = [
     ['list rejects', { list: async () => { throw new Error('boom'); } }, null],
     ['list resolves to a non-array', { list: async () => ({ data: [] }) }, null],
     ['list is missing', { list: undefined }, null],
-    ['transform is missing', { transform: undefined }, /could not be set up/],
+    ['transform is missing', { transform: undefined }, /model routes could not be set up/],
     ['a hook registration throws', { hook: failingAfter }, /could not be set up \(no after hook\)/],
   ];
   for (const [name, toolDomain, reason] of cases) {
@@ -461,7 +476,7 @@ test('a failure while setting up routes keeps the guard, agents and skills', asy
       } else {
         assert.deepEqual(errors, []);
       }
-      const guard = toolDomain.hook ? hooks[0][1] : seen.hooks[0][1];
+      const guard = runBefore(toolDomain.hook ? hooks : seen.hooks);
       await assert.rejects(guard({ tool: 'write', agent: 'oathbound-x', input: {} }), /not available/);
       assert.deepEqual(seen.agents, ['oathbound-x']);
       assert.deepEqual(seen.skills, ['sk']);
@@ -491,7 +506,7 @@ test('malformed routes disable routing with one error while agents, skills and t
       assert.equal(errors.length, 1);
       assert.match(errors[0], reason);
       assert.match(errors[0], /Model routes are disabled/);
-      assert.deepEqual(seen.hooks.map(([name]) => name), ['execute.before']);
+      assert.deepEqual(seen.hooks.map(([name]) => name), BASE_HOOKS);
       assert.equal(seen.transforms, 0);
       assert.deepEqual(seen.agents, ['oathbound-x']);
       assert.deepEqual(seen.skills, ['sk']);

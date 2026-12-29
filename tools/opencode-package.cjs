@@ -27,6 +27,14 @@ const HOST_NOTE = [
   'Tools outside this role are refused. RTK output filtering is only present if the user installed it.',
 ].join(' ');
 
+// Role rules that apply to OpenCode only.
+const ROLE_TEXT = {
+  scholar: {
+    // A second layer only: a user's allow rule overrides it, and the plugin enforces the boundary itself.
+    deny: ['external_directory'],
+  },
+};
+
 /** Parses the frontmatter subset used by claude/agents and SKILL.md files: scalars, `>-` blocks and lists. */
 function parseMarkdown(raw, file) {
   const match = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(raw.replace(/\r\n/g, '\n'));
@@ -81,8 +89,10 @@ function convertAgent(raw, file, skillsDir = path.join(__dirname, '..', 'skills'
   const { fields, body } = parseMarkdown(raw, file);
   if (!fields.name || !fields.description || !fields.tools) throw new Error(`Agent needs name, description and tools: ${file}`);
   const tools = [...new Set(fields.tools.split(',').map((tool) => tool.trim()).filter(Boolean).flatMap((tool) => mapTool(tool, file)))];
-  const granted = new Set(tools.map((tool) => (tool === 'write' || tool === 'patch' ? 'edit' : tool)));
-  const permissions = DENIABLE_ACTIONS.filter((action) => !granted.has(action)).map((action) => ({ action, resource: '*', effect: 'deny' }));
+  const granted = new Set(tools.map((tool) => ({ write: 'edit', patch: 'edit' })[tool] ?? tool));
+  const role = ROLE_TEXT[fields.name] ?? {};
+  const permissions = [...DENIABLE_ACTIONS.filter((action) => !granted.has(action)), ...(role.deny ?? [])]
+    .map((action) => ({ action, resource: '*', effect: 'deny' }));
   const markdown = [
     '---',
     `description: ${JSON.stringify(fields.description)}`,
