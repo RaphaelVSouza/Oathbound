@@ -105,6 +105,38 @@ test('scholar cannot read or grep env files, and grep never reveals that one mat
   assert.doesNotMatch(unknown.result.content, /MARKER/);
 });
 
+test('each role is denied, and not offered, the tools it cannot use', async () => {
+  const { createToolFilter } = await load('index.js');
+  const agents = {};
+  for (const file of fs.readdirSync(path.join(ROOT, 'claude', 'agents')).filter((name) => name.endsWith('.md'))) {
+    const agent = convertAgent(fs.readFileSync(path.join(ROOT, 'claude', 'agents', file), 'utf8'), file);
+    agents[agent.id] = agent.policy;
+    const denied = JSON.parse(/^permissions: (.*)$/m.exec(agent.markdown)[1]).map((rule) => rule.action);
+    for (const action of ['automation_*', 'opencode_*', 'classify', 'browser', 'browser_*']) assert.ok(denied.includes(action), `${file} ${action}`);
+    const wildcard = (pattern) => new RegExp(`^${pattern.replaceAll('*', '.*')}$`);
+    for (const tool of agent.policy.tools) {
+      const permission = { patch: 'edit', write: 'edit' }[tool] ?? tool;
+      assert.equal(denied.some((pattern) => wildcard(pattern).test(permission)), false, `${file} would lose ${tool}`);
+    }
+    assert.equal(denied.includes('webfetch'), agent.id !== 'oathbound-scholar', file);
+  }
+  assert.ok(agents['oathbound-breaker'].tools.includes('playwright_browser_click'));
+
+  const filter = createToolFilter({ agents, ownTools: ['own_tool'] });
+  const offered = (agent) => {
+    const tools = Object.fromEntries(['read', 'grep', 'shell', 'websearch', 'own_tool', 'automation_create', 'opencode_api', 'classify',
+      'browser', 'some_mcp_delete', 'playwright_browser_click'].map((name) => [name, {}]));
+    filter({ agent, tools });
+    return Object.keys(tools);
+  };
+  assert.deepEqual(offered('oathbound-scholar'), ['read', 'grep', 'websearch']);
+  assert.deepEqual(offered('oathbound-assayer'), ['read', 'grep', 'shell']);
+  assert.deepEqual(offered('oathbound-breaker'), ['read', 'grep', 'playwright_browser_click']);
+  assert.equal(offered('build').includes('own_tool'), false);
+  assert.equal(offered('build').length, 10);
+  assert.equal(offered('constructor').length, 10);
+});
+
 const spellings = (name) => [
   name, name.toUpperCase(), `a/b/${name}`, `a\\b\\${name}`, `${name}.`, `${name} `, `${name}::$DATA`, `${name}:stream`,
 ];
@@ -290,6 +322,7 @@ test('a secret guard that fails to load blocks scholar file tools and nothing el
     tool: { hook: async (name, handler) => { if (name === 'execute.before') before.push(handler); }, transform: async () => { transforms += 1; } },
     agent: { transform: async () => { transforms += 1; } },
     skill: { transform: async () => { transforms += 1; } },
+    session: { hook: async () => {} },
   });
   assert.equal(transforms, 2);
   assert.ok(errors.some((message) => /secret guard/.test(message)));

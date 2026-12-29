@@ -387,7 +387,7 @@ test('an update OpenCode does not apply is warned about once and never throws', 
 });
 
 // The default export reads the files the build places beside it, so stage a minimal copy of them.
-async function setupPlugin(t, options, { tools = new Map([['subagent', subagentTool()]]), toolDomain = {} } = {}) {
+async function setupPlugin(t, options, { tools = new Map([['subagent', subagentTool()]]), toolDomain = {}, sessionDomain = {} } = {}) {
   const dir = tmp(t);
   for (const file of ['index.js', 'guard.js', 'secrets.js']) fs.copyFileSync(path.join(ROOT, 'opencode', file), path.join(dir, file));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
@@ -403,7 +403,7 @@ async function setupPlugin(t, options, { tools = new Map([['subagent', subagentT
 
   const errors = [];
   t.mock.method(console, 'error', (message) => errors.push(message));
-  const seen = { hooks: [], transforms: 0, agents: [], skills: [] };
+  const seen = { hooks: [], session: [], transforms: 0, agents: [], skills: [] };
   const ctx = {
     options,
     tool: {
@@ -415,6 +415,7 @@ async function setupPlugin(t, options, { tools = new Map([['subagent', subagentT
     agent: {
       transform: async (callback) => callback({ get: () => undefined, update: (id) => seen.agents.push(id) && undefined }),
     },
+    session: { hook: async (name, handler) => seen.session.push([name, handler]), ...sessionDomain },
     skill: { transform: async (callback) => callback({ get: () => undefined, add: (skill) => seen.skills.push(skill.id) }) },
   };
   const { default: plugin } = await import(pathToFileURL(path.join(dir, 'index.js')).href);
@@ -428,13 +429,29 @@ const runBefore = (hooks) => async (event) => {
   for (const [name, handler] of hooks) if (name === 'execute.before') await handler(event);
 };
 
-test('setup without routes registers only the guard and the secret guard', async (t) => {
+test('setup without routes registers the guard, the secret guard and the tool filter', async (t) => {
   const { seen, errors } = await setupPlugin(t, {});
   assert.deepEqual(seen.hooks.map(([name]) => name), BASE_HOOKS);
+  assert.deepEqual(seen.session.map(([name]) => name), ['context', 'compaction', 'generate']);
+  assert.equal(new Set(seen.session.map(([, handler]) => handler)).size, 1);
   assert.equal(seen.transforms, 0);
   assert.deepEqual(seen.agents, ['oathbound-x']);
   assert.deepEqual(seen.skills, ['sk']);
   assert.deepEqual(errors, []);
+});
+
+test('a tool filter hook that fails to register does not cost the other two', async (t) => {
+  for (const failing of ['context', 'compaction', 'generate']) {
+    const registered = [];
+    const hook = async (name) => {
+      if (name === failing) throw new Error('no hook');
+      registered.push(name);
+    };
+    const { errors } = await setupPlugin(t, {}, { sessionDomain: { hook } });
+    assert.deepEqual(registered, ['context', 'compaction', 'generate'].filter((name) => name !== failing));
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], new RegExp(`the ${failing} tool filter could not be set up \\(no hook\\)`));
+  }
 });
 
 test('setup with routes registers routing after the guard, which still runs first', async (t) => {

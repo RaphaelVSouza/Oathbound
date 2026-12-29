@@ -65,6 +65,20 @@ export function createToolGuard({ agents, binary, directory, guard = runGuard, e
   };
 }
 
+/**
+ * Builds the handler for the `ctx.session.hook` names "context", "compaction" and "generate": an oathbound role is offered only the tools its allowlist
+ * accepts, and no other agent is offered `ownTools`. It works whatever the user's permission rules allow.
+ */
+export function createToolFilter({ agents, ownTools }) {
+  return (event) => {
+    if (!event?.tools) return;
+    const policy = Object.hasOwn(agents, event.agent) ? agents[event.agent] : null;
+    for (const name of Object.keys(event.tools)) {
+      if (policy ? !isAllowed(policy.tools, name === 'bash' ? 'shell' : name) : ownTools.includes(name)) delete event.tools[name];
+    }
+  };
+}
+
 function isPlainObject(value) {
   if (value === null || typeof value !== 'object') return false;
   const prototype = Object.getPrototypeOf(value);
@@ -219,7 +233,25 @@ export default {
       }
     });
 
-    // Routes are optional and go last, so that no failure here can cost the guard, agents or skills.
+    // The tool filter and routes go last, so that no failure in them can cost the guard, agents or skills.
+    const filter = createToolFilter({ agents: policy.agents, ownTools: [] });
+    const filterTools = (event) => {
+      // A throwing hook would fail the model request.
+      try {
+        filter(event);
+      } catch (error) {
+        console.error(`Oathbound: tools could not be filtered (${error?.message ?? error}).`);
+      }
+    };
+    // Compaction and generate requests carry tools too; a different list there would also miss the prompt cache.
+    for (const name of ['context', 'compaction', 'generate']) {
+      try {
+        await ctx.session.hook(name, filterTools);
+      } catch (error) {
+        console.error(`Oathbound: the ${name} tool filter could not be set up (${error?.message ?? error}).`);
+      }
+    }
+
     try {
       const router = ctx.options?.routes === undefined ? null : createRouter({ routes: ctx.options.routes });
       if (!router) return;
