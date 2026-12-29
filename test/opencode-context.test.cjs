@@ -122,6 +122,36 @@ test('a follow-up to a large child with an expired cache is refused', async () =
   await r.followUp({ sessionID: 'child' }, 'someone-else');
 });
 
+const NOTICE = { type: 'synthetic', metadata: { source: 'oathbound-context' } };
+const reply = (text, total = 1_000) => assistant(total, { content: [{ type: 'text', text }] });
+
+test('a follow-up to a child that handed off is refused, however small and warm', async () => {
+  const r = await rules({ messages: [NOTICE, reply('HANDOFF\ndone: SECRET_CONTENT'), assistant(1_000)] });
+  await assert.rejects(r.followUp(), /already handed off.*new oathbound-smith \(omit sessionID\).*HANDOFF report.*verify against the code/s);
+  assert.deepEqual(r.logged, [{ kind: 'handoff-refused', session: 'child', parent: 'parent', agent: 'oathbound-smith', size: 1_000 }]);
+  await r.followUp({ sessionID: 'child' }, 'someone-else');
+});
+
+test('a follow-up is accepted unless the child answered the live notice with HANDOFF', async () => {
+  const accepted = async (messages, session) => (await rules({ messages, session })).followUp();
+  await accepted([NOTICE, reply('all done')]);
+  await accepted([reply('HANDOFF')]);
+  await accepted([reply('HANDOFF'), NOTICE]);
+  await accepted([NOTICE, reply('HANDOFF'), reply('all done')]);
+  await accepted([NOTICE, reply('HANDOFF'), { type: 'compaction', status: 'completed' }]);
+  await accepted([NOTICE, { type: 'compaction', status: 'completed' }, reply('HANDOFF')]);
+  await accepted([NOTICE, reply('HANDOFF')], { ...CHILD, time: { busy: T0 + 5, idle: T0 } });
+  await accepted([NOTICE, reply('HANDOFF')], { agent: 'general', parentID: 'parent' });
+});
+
+test('a noticed child that finished normally is still refused only as stale', async () => {
+  const r = await rules({ messages: [NOTICE, reply('all done', 120_000)] });
+  await r.followUp();
+  r.clock.at = T0 + 3_600_000;
+  await assert.rejects(r.followUp(), /prompt cache has expired/);
+  assert.equal(r.logged.at(-1).kind, 'stale-refused');
+});
+
 test('a follow-up is accepted when the child is small, compacted or running', async () => {
   const late = async (args) => { const r = await rules(args); r.clock.at += 3_600_000; await r.followUp(); };
   await late({ messages: [assistant(100_000)] });

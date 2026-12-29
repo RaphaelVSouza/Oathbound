@@ -174,6 +174,7 @@ Every entry has `time` and `kind`. No prompts, paths or message content are reco
 Rules that keep `oathbound-*` subagent contexts small ([ADR-0032](../adr/0032-opencode-subagent-context-rules.md)). They are on by default.
 
 - **Handoff notice:** when a subagent's context reaches its limit, it is told to finish if nearly done, otherwise to complete the current item and reply with a `HANDOFF` report. The notice is advisory, given once and again only after a compaction.
+- **Follow-up after a handoff:** a follow-up to an idle child that answered the notice with `HANDOFF` is refused, whatever its size or cache age, until a compaction. The parent is told to start a fresh subagent with that report.
 - **Stale follow-up:** a follow-up to an idle child is refused when the child holds more than `staleTokens` and has been idle longer than the cache lifetime. The parent is told to start a fresh subagent.
 - **Continuations:** `oathkeeper` is instructed to allow at most two per task, then ask you. This is instruction text and is not enforced.
 
@@ -219,6 +220,7 @@ The [agent log](#agent-log) also gets these entries from the context rules:
 | `step` | `session`, `agent`, `model`, `size`, `input`, `output`, `reasoning`, `cacheRead`, `cacheWrite` |
 | `notice` | `session`, `agent`, `size`, `limit` |
 | `handoff`, `notice-finished` | `session` (which one depends on whether the final text says `HANDOFF`) |
+| `handoff-refused` | `session`, `parent`, `agent`, `size` |
 | `stale-refused` | `session`, `parent`, `agent`, `size`, `idleSeconds` |
 
 ## Differences from Claude Code
