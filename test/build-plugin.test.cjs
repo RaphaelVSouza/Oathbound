@@ -235,8 +235,11 @@ test('generates isolated plugins with agents and portable hooks without overwrit
       const hooks = JSON.parse(fs.readFileSync(path.join(out, 'hooks', 'hooks.json'), 'utf8'));
       const sourceHooks = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks', 'hooks.json'), 'utf8'));
       assert.deepEqual(hooks, sourceHooks);
-      assert.equal(hooks.hooks.PreToolUse.length, 1);
+      assert.equal(hooks.hooks.PreToolUse.length, 2);
       assert.match(hooks.hooks.PreToolUse[0].hooks[0].command, /oathbound-hook.*plugin-agent-guard/);
+      for (const event of ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'SubagentStop']) {
+        assert.match(hooks.hooks[event].at(-1).hooks[0].command, /oathbound-hook.*plugin-loop-guard/);
+      }
       assert.equal(fs.existsSync(path.join(out, 'claude/hooks/redigir.js')), true);
       const nativeName = process.platform === 'win32' ? 'oathbound-hook.exe' : 'oathbound-hook';
       assert.equal(fs.existsSync(path.join(out, 'native', 'bin', nativeName)), true);

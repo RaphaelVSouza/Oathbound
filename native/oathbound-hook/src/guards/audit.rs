@@ -14,6 +14,7 @@ const CATEGORIAS: &[&str] = &[
     "limite_de_leitura",
     "acao_destrutiva",
     "politica_do_agente",
+    "chamada_repetida",
 ];
 
 fn home_dir() -> Option<PathBuf> {

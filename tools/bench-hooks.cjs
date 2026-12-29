@@ -65,7 +65,7 @@ function main() {
     process.exit(1);
   }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oathbound-bench-'));
-  const env = { ...process.env, AGENT_AUDIT_DIR: tmpDir };
+  const env = { ...process.env, AGENT_AUDIT_DIR: tmpDir, CLAUDE_PLUGIN_DATA: tmpDir };
 
   const cases = [
     {
@@ -86,6 +86,19 @@ function main() {
         agent_type: 'oathbound:smith',
         tool_name: 'Bash',
         tool_input: { command: 'git push origin main' },
+      }),
+    },
+    {
+      name: 'plugin-loop-guard (record)',
+      subcmd: 'plugin-loop-guard',
+      input: JSON.stringify({
+        hook_event_name: 'PostToolUse',
+        session_id: 'sess-12345678',
+        agent_id: 'bench-4',
+        agent_type: 'oathbound:scout',
+        tool_name: 'Bash',
+        tool_input: { command: 'npm test' },
+        tool_response: { stdout: 'ok in 12ms\n'.repeat(200) },
       }),
     },
     {

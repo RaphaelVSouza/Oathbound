@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Adds an on-by-default loop guard to the Claude Code plugin: after three identical calls with the same result (times ignored), an `oathbound:*` subagent is refused the fourth. It adds a hook process before and after each tool call, and keeps only hashes in the plugin data folder ([ADR-0033](docs/adr/0033-claude-code-subagent-loop-guard.md)).
 - Adds an experimental OpenCode plugin with namespaced `oathbound-<role>` agents, skills and the native guard. It is opt-in: install it with `--runner opencode`, which `all` does not include ([ADR-0029](docs/adr/0029-opencode-plugin-port.md)).
 - Adds named model routes to the OpenCode plugin: the `routes` option gives the `subagent` tool an optional `route` field that selects the requested model per delegation ([usage](docs/opencode/README.md#model-routes)).
 - Adds the read-only `oathbound_page` tool to the OpenCode plugin so `oathbound-scholar` can read public https pages in parts, under your `webfetch` permission rules, with 40 calls and 8,000 URL characters per session. Its `read`, `grep` and `glob` are limited to the folder opened in OpenCode ([file access](docs/opencode/README.md#scholar-file-access), [usage](docs/opencode/README.md#web-pages), [ADR-0030](docs/adr/0030-opencode-read-only-page-tool.md)).

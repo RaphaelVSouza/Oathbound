@@ -91,6 +91,38 @@ test('native hook: plugin-agent-guard applies guards by agent_type', { skip: !fs
   }
 });
 
+test('native hook: plugin-loop-guard refuses the fourth identical call', { skip: !fs.existsSync(BIN) }, () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oathbound-native-loop-'));
+  const env = { ...process.env, AGENT_AUDIT_DIR: tmpDir, CLAUDE_PLUGIN_DATA: tmpDir };
+  const call = { session_id: 's', agent_id: 'a', agent_type: 'oathbound:scout', tool_name: 'Read',
+    tool_input: { file_path: 'missing.txt' } };
+  const before = (extra = {}, hookEnv = env) =>
+    runHook('plugin-loop-guard', { ...call, ...extra, hook_event_name: 'PreToolUse' }, hookEnv);
+  try {
+    for (let i = 0; i < 3; i++) {
+      assert.equal(before().stdout, '');
+      const after = runHook('plugin-loop-guard',
+        { ...call, hook_event_name: 'PostToolUseFailure', error: 'File does not exist.' }, env);
+      assert.deepEqual([after.status, after.stdout], [0, '']);
+    }
+    const out = JSON.parse(before().stdout).hookSpecificOutput;
+    assert.equal(out.permissionDecision, 'deny');
+    assert.match(out.permissionDecisionReason, /3 times in a row/);
+    assert.equal(before({ agent_id: 'b' }).stdout, '');
+    assert.equal(before({ agent_type: 'other:scout' }).stdout, '');
+    const noData = { ...env };
+    delete noData.CLAUDE_PLUGIN_DATA;
+    assert.equal(before({}, noData).stdout, '');
+    assert.equal(runHook('plugin-loop-guard', '{not-json', env).stdout, '');
+    const rows = fs.readFileSync(path.join(tmpDir, 'agent-audit.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+    assert.deepEqual(rows.map(row => [row.bloqueado, row.motivo]), [[true, 'chamada_repetida']]);
+    runHook('plugin-loop-guard', { ...call, hook_event_name: 'SubagentStop' }, env);
+    assert.equal(before().stdout, '');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('native hook: agent-audit writes a JSONL line without stdout', { skip: !fs.existsSync(BIN) }, () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oathbound-native-audit-'));
   const env = { ...process.env, AGENT_AUDIT_DIR: tmpDir };

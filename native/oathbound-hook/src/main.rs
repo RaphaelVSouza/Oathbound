@@ -1,7 +1,7 @@
 mod guards;
 
 use guards::audit::{registrar, registrar_evento, registrar_falha, AuditExtra, AuditSource};
-use guards::{destructive, read_size, readonly};
+use guards::{destructive, loop_guard, read_size, readonly};
 use serde_json::{json, Value};
 use std::env;
 use std::io::{self, Read, Write};
@@ -120,6 +120,33 @@ fn run_plugin_agent_guard() {
     );
 }
 
+/// Fails open: unreadable input or history never blocks a call.
+fn run_plugin_loop_guard() {
+    let (raw, oversized) = read_stdin_limited(MAX_STDIN_AUDIT);
+    let Some(data) = env::var_os("CLAUDE_PLUGIN_DATA") else {
+        return;
+    };
+    if oversized {
+        return;
+    }
+    let Ok(payload) = serde_json::from_str::<Value>(&raw) else {
+        return;
+    };
+    let root = std::path::Path::new(&data).join("loop-history");
+    if let Some(reason) = loop_guard::handle(&payload, &root) {
+        registrar_evento(
+            &payload,
+            Some(AuditExtra {
+                bloqueado: true,
+                motivo: Some("chamada_repetida"),
+                erro: None,
+            }),
+            AuditSource::ClaudePlugin,
+        );
+        emit_deny(&reason);
+    }
+}
+
 fn run_readonly_guard() {
     run_guard(
         "somente_leitura",
@@ -194,6 +221,7 @@ fn main() {
     let sub = env::args().nth(1).unwrap_or_default();
     match sub.as_str() {
         "plugin-agent-guard" => run_plugin_agent_guard(),
+        "plugin-loop-guard" => run_plugin_loop_guard(),
         "readonly-guard" => run_readonly_guard(),
         "read-size-guard" => run_read_size_guard(),
         "destructive-guard" => run_destructive_guard(),
@@ -208,7 +236,7 @@ fn main() {
             println!("oathbound-hook {}", env!("CARGO_PKG_VERSION"));
         }
         _ => {
-            eprintln!("Usage: oathbound-hook <plugin-agent-guard|readonly-guard|read-size-guard|destructive-guard|codex-subagent-guard|agent-audit|codex-agent-audit>");
+            eprintln!("Usage: oathbound-hook <plugin-agent-guard|plugin-loop-guard|readonly-guard|read-size-guard|destructive-guard|codex-subagent-guard|agent-audit|codex-agent-audit>");
             std::process::exit(2);
         }
     }
