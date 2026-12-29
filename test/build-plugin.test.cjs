@@ -200,7 +200,7 @@ test('generates isolated plugins with agents and portable hooks without overwrit
       assert.deepEqual(fs.readFileSync(path.join(out, 'skills/create-workflow/references', file)),
         fs.readFileSync(path.join(ROOT, 'skills/create-workflow/references', file)));
     }
-    assert.equal(fs.readdirSync(path.join(out, 'skills')).length, runner === 'agy' ? 18 : 16);
+    assert.equal(fs.readdirSync(path.join(out, 'skills')).length, runner === 'agy' ? 22 : 20);
     assert.equal(fs.existsSync(path.join(out, 'skills/refactor-safely')), runner !== 'claude');
     const commitSkill = fs.readFileSync(path.join(out, 'skills/git-commiter/SKILL.md'), 'utf8');
     assert.match(commitSkill, /^description: .*when the user asks to commit changes/m);
@@ -285,6 +285,7 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
   }
   assert.deepEqual(fs.readdirSync(skills).sort(), [
     'api-contract-design',
+    'appsec-reference',
     'architecture-advisor',
     'chaos-engineering',
     'create-adr',
@@ -297,10 +298,13 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
     'make-guidelines',
     'migration',
     'oathkeeper',
+    'observability',
+    'receiving-review',
     'refactor-safely',
     'surgical-patch',
     'tdd',
-    'test-strategy'
+    'test-strategy',
+    'variant-analysis'
   ]);
   assert.match(fs.readFileSync(path.join(skills, 'oathkeeper/references/codex.md'), 'utf8'), /v2.*`spawn_agent`.*v1.*`send_input`/s);
   assert.match(fs.readFileSync(path.join(skills, 'oathkeeper/agents/openai.yaml'), 'utf8'), /allow_implicit_invocation: false/);
@@ -534,4 +538,34 @@ test('buildPlugin supports host redundancy filtering and per-build skill customi
   const claudeHost = buildPlugin('claude', path.join(tmp, 'claude-host'), { homeDir: fakeHome });
   assert.equal(fs.existsSync(path.join(claudeHost, 'skills/refactor-safely')), true);
   assert.equal(fs.existsSync(path.join(claudeHost, 'skills/git-commiter')), false);
+});
+
+test('the packaged appsec-reference and its repository-local copies are identical', () => {
+  const tree = (...parts) => {
+    const dir = path.join(ROOT, ...parts, 'appsec-reference');
+    return fs.readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile())
+      .map(entry => path.join(entry.parentPath, entry.name))
+      .map(file => [path.relative(dir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf8')])
+      .filter(([rel]) => rel !== 'agents/openai.yaml')
+      .sort();
+  };
+  const packaged = tree('skills');
+  assert.deepEqual(tree('.claude', 'skills'), packaged);
+  assert.deepEqual(tree('.agents', 'skills'), packaged);
+});
+
+test('every skill preloaded by a Claude agent ships in the Claude package', t => {
+  const tmp = fixtureDir('plugin-preload-');
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const fake = path.join(tmp, 'fake-hook');
+  fs.writeFileSync(fake, 'fake');
+  withNativeBin(t, fake);
+  const out = buildPlugin('claude', path.join(tmp, 'out'));
+  const preloaded = fs.readdirSync(path.join(out, 'agents')).flatMap(file => {
+    const list = /^skills:\r?\n((?: +- .+\r?\n)+)/m.exec(fs.readFileSync(path.join(out, 'agents', file), 'utf8'));
+    return list ? [...list[1].matchAll(/- (\S+)/g)].map(match => match[1]) : [];
+  });
+  assert.ok(preloaded.includes('appsec-reference'));
+  for (const name of preloaded) assert.ok(fs.existsSync(path.join(out, 'skills', name, 'SKILL.md')), name);
 });

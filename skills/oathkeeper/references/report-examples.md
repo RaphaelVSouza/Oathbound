@@ -16,6 +16,13 @@ Example: implementation is complete and independent verification is next.
 
 On resume, reconcile agent status and compare the current diff with the recorded snapshot, including relevant uncommitted changes. If a new edit only changes the unquoted-value branch, recheck C1; retain any existing C2 verdict only after confirming its code and evidence are unaffected. If no independent verdict exists yet, run both criteria against the current snapshot. Update the checkpoint with the observed results and continue the first unfinished authorized step.
 
+## Session handoff
+
+- **Goal:** Trim unquoted values in the config parser. **Snapshot:** 2026-01-15 14:00 UTC, branch `fix/trim`, HEAD `9bf27d1`, dirty: `test/parser.test.js`.
+- **Decisions:** Quoted whitespace stays, per the user. **Done:** parser change; `node --test test/parser.test.js` passed.
+- **Remaining and open:** independent check of C1 and C2; no open questions. **Failed:** global `trim()` broke quoted values.
+- **Approvals:** local edits only; no commit or push. **Load:** `oathkeeper`. **Next:** run `witness` on the snapshot.
+
 The remaining examples show final reports.
 
 ## Completed work

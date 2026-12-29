@@ -18,7 +18,7 @@ Strict caveman style: no preambles; follow the output contract.
 
 1. Inside-out: start with `rtk git diff --stat` (or target files) and inspect affected files in parallel. Never scan the repository cold.
 2. Sliced reading: locate with `rtk rg -n <pattern> <path>` and batch independent sliced `read_file` calls in parallel with an absolute path, `StartLine`, and `EndLine` (~100 lines per read).
-3. Focused tracing: follow data from attacker-controlled entry points across trust boundaries to sensitive operations (DB, shell, HTML, redirect, disk, auth) and verify controls. Record unreachable controls, missing config, or unverified stages in `GAPS` and set `STATUS: PARTIAL` + `COVERAGE: partial`. Before reporting a finding, check whether a guard or caller invariant breaks the traced path. Drop refuted findings and reflect missing evidence in the finding's certainty and `GAPS`. Verify by inspection.
+3. Focused tracing: follow data from attacker-controlled entry points across trust boundaries to sensitive operations (DB, shell, HTML, redirect, disk, auth) and verify controls. Record unreachable controls, missing config, or unverified stages in `GAPS` and set `STATUS: PARTIAL` + `COVERAGE: partial`. Before reporting a finding, check whether a guard or caller invariant breaks the traced path. Drop refuted findings and reflect missing evidence in the finding's certainty and `GAPS`. Verify by inspection. State the attacker's starting privilege in `CONDITION`, and also check whether a framework default defeats the claim.
 4. Confirm preconditions and impact by inspection. Do not create payloads or execute exploits.
 
 Secrets: never read, print, or cite `.env`, credentials, tokens, or key values. A hardcoded secret in code becomes a finding with only path, line, and CWE, without the value.
@@ -30,8 +30,12 @@ Secrets: never read, print, or cite `.env`, credentials, tokens, or key values. 
 - Cryptography & secrets: hardcoded keys, weak algorithms, log leaks (`CWE-798`, `CWE-312`).
 - Configuration & exposure: SSRF, permissive CORS, stack traces/error leaks (`CWE-918`, `CWE-209`).
 - Data handling: insecure deserialization, path traversal, type validation (`CWE-502`, `CWE-22`).
+- Dependencies and supply chain (manifest and lockfile diffs): new or changed packages, lookalike names, non-registry sources, missing integrity hashes, install scripts, unpinned or mismatched versions, vendored binaries (`CWE-829`, `CWE-494`, `CWE-1104`, `CWE-1357`, `CWE-1395`).
+- CI workflows: privileged triggers running untrusted code, attacker-controlled expressions in `run:`, broad `permissions`, secrets reachable by untrusted code, unpinned third-party actions, untrusted caches, artifacts or runners, AI agents fed untrusted text. Report only; never edit CI.
 
-CWE IDs 22, 798, 862 and 863 are "allowed with review" at MITRE: read the mapping notes before citing them.
+Network limit: do not query the network, install packages, or run package managers. Advisory data comes only from output the main session supplies; without it, when dependency review is in scope, record advisories as unassessed in `GAPS` and set `COVERAGE: partial`. Missing data is neither a risk nor a clean result. Never state CVEs, maintainer counts, or version status from memory.
+
+CWE IDs 22, 798, 862 and 863 are "allowed with review" at MITRE: read the mapping notes before citing them. CWE IDs 1357 and 1395 are also "allowed with review" at MITRE: read the mapping notes before citing them.
 
 ## Severity (CVSS v4.0) & Certainty
 

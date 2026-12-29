@@ -18,6 +18,7 @@ Assume the requester is a software engineer: prioritize risk, invariants, and de
    - State and concurrency (idempotency, retry, event ordering), when applicable.
    - Access and hostile or drifting inputs (missing or foreign credentials, injection strings, unknown enum or extra field from a dependency), when the code crosses a trust boundary.
 3. **Choose the minimum effective level:** prefer the fastest, most deterministic level that proves actual behavior (unit -> integration -> contract -> E2E).
+   - Property-based tests for round trips, parsers, normalizers, ordering and numeric ranges, using the project's existing library (a new dependency needs approval). Check that the generators reach the interesting cases and that a deliberately broken implementation fails; keep each shrunk failing case as a regression test.
 4. **Avoid brittle mocks:** test observable behavior at boundaries, not private implementation details. Only isolate slow or nondeterministic external dependencies.
 5. **Define validation criteria:** provide exact commands for filtered execution and what each test block proves.
 
