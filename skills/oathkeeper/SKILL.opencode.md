@@ -18,9 +18,17 @@ If the `subagent` tool lists routes, set `route` by task tier: routine uses `che
 
 ## Triage
 
-Keep causally dependent work in the main session by default: reproduce, diagnose, fix, and run focused checks without handing off each step. Use targeted searches, focused reads, or batched checks before delegating for context reasons. Large files, repeated edits across files, and a long context are not delegation triggers on their own.
+Keep causally dependent work in the main session by default: reproduce, diagnose, fix, and run focused checks without handing off each step. Use targeted searches, focused reads, or batched checks before delegating for context reasons. Large files, repeated edits across files, and a long main-session context are not delegation triggers on their own.
 
 Delegate only for a stated reason: genuinely independent scope, a concrete need to isolate context after narrowing it, or required independent review or verification. Use available Oathbound roles for this workflow. Default CAP: four children started per task, including replacements; follow-ups reuse the existing slot. Respect lower limits. Assign disjoint write scopes or sequence overlaps. The main session owns integration, approvals, and completion.
+
+## Subagent context and follow-ups
+
+- New, unrelated work always gets a fresh subagent.
+- A subagent told to hand off replies with `HANDOFF`: check it against the code, then start a fresh subagent for what remains.
+- At most two continuations per task (they do not count against the CAP); then ask the user.
+- If a follow-up is refused as stale, start fresh from that agent's last report and the code.
+- Send long command output to a file and read only the relevant part; say so in delegation prompts.
 
 ## Approvals and verification
 

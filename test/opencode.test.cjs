@@ -406,8 +406,9 @@ async function setupPlugin(t, options, { tools = new Map([['subagent', subagentT
   t.mock.method(console, 'error', (message) => errors.push(message));
   const seen = { hooks: [], session: [], transforms: 0, agents: [], skills: [] };
   const ctx = {
-    // The monitor adds its own hooks; test/opencode-monitor.test.cjs covers it.
-    options: { monitor: false, ...options },
+    // The monitor and context rules add their own hooks; test/opencode-monitor.test.cjs and
+    // test/opencode-context.test.cjs cover them.
+    options: { monitor: false, contextRules: false, ...options },
     tool: {
       hook: async (name, handler) => seen.hooks.push([name, handler]),
       transform: async (callback) => { seen.transforms += 1; callback(toolEditor(tools)); },

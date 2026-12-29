@@ -58,13 +58,13 @@ async function pluginSetup(t) {
   const out = tmp(t);
   stageOpencodePackage(out, ROOT);
   const { default: plugin } = await import(pathToFileURL(path.join(out, 'index.js')).href);
-  return async (options) => {
+  return async (options, { sessionHook } = {}) => {
     const hooks = [];
     const subscriptions = [];
     const h = host();
     const add = (domain) => async (name) => { hooks.push(`${domain}.${name}`); };
     h.ctx.options = { agentLog: false, ...options };
-    h.ctx.session.hook = add('session');
+    h.ctx.session.hook = sessionHook ? async (name) => { await sessionHook(name); await add('session')(name); } : add('session');
     h.ctx.tool = { hook: add('tool'), transform: async () => {}, list: async () => [] };
     h.ctx.agent = { transform: async () => {} };
     h.ctx.skill = { transform: async () => {} };
@@ -73,8 +73,8 @@ async function pluginSetup(t) {
     assert.equal(typeof cleanup, 'function');
     await settle();
     cleanup();
-    // The page tool follows events too; the monitor adds one when it is on.
-    assert.equal(subscriptions.length, 1 + (options.monitor !== false));
+    // The page tool follows events too; each rule that is on adds one subscription.
+    assert.equal(subscriptions.length, 1 + (options.monitor !== false) + (options.contextRules !== false));
     assert.equal(subscriptions.filter((signal) => !signal?.aborted).length, 0);
     return hooks.sort();
   };
