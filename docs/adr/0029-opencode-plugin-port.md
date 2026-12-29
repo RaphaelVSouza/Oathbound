@@ -1,0 +1,57 @@
+---
+status: Proposed
+date: 2026-12-29
+decision-makers: [Raphael Vieira]
+---
+
+# 0029 - Ship Oathbound to OpenCode as a self-contained local plugin
+
+## Context and Problem Statement
+
+Oathbound had no OpenCode target. OpenCode 2.7.0 loads plugin directories from its configuration directory, lets a plugin register agents and skills, and lets it intercept tool calls, but it does not read Claude plugin packages or Claude hook files. Users may already own agents and skills with the same names as the Oathbound ones.
+
+## Decision Drivers
+
+- Never overwrite user agents, skills or configuration.
+- Keep one implementation of the guard rules.
+- Add no npm dependency.
+- Keep the other host packages unchanged.
+
+## Considered Options
+
+| Option | Benefit | Cost |
+| --- | --- | --- |
+| Copy agents and skills into the user's configuration directories and ship a hook-only plugin | Files are visible and editable as ordinary agents. | Writes into shared directories, and names collide. |
+| One plugin directory that registers namespaced agents, registers skills and runs the guard | Install and uninstall stay inside one directory. | Depends on the plugin agent and skill APIs. |
+| Reimplement the guard rules in JavaScript | No binary to ship. | Two implementations of security rules that can drift. |
+
+## Decision Outcome
+
+Chosen option: one self-contained plugin directory, built by an `opencode` writer following [ADR-0020](0020-host-package-strategies.md).
+
+- Agents are converted from `claude/agents/` at build time and registered as `oathbound-<role>`. An agent the user already defined under that ID is not modified. Skills keep their IDs, and a skill already present in the registry is not replaced.
+- Converted agents carry only `deny` permission rules. An `allow` rule would be appended after the user's rules and override them.
+- A `tool.execute.before` hook refuses any tool outside the role's Claude tool list, including MCP and plugin tools that permission rules alone would leave available. For `shell` and `read` it sends a Claude-shaped payload to `oathbound-hook plugin-agent-guard`. A thrown error blocks the call.
+- Guard failure behaviour follows the default of a Claude Code command hook: an explicit deny or exit code 2 blocks. A missing binary, another exit code, a 5 second timeout or unreadable output lets the call proceed. The tool allowlist does not depend on the binary.
+- Audit records go to `~/.oathbound/state` unless `AGENT_AUDIT_DIR` is set. The binary labels them as plugin records.
+- Models are inherited from the parent session unless the plugin option `models` maps a tier or an agent ID to `provider/model#variant`.
+- The installer supports `--runner opencode` only when named. `all` does not include it.
+
+### Consequences
+
+- **Good:** No user agent, skill or configuration file is written, and the other host packages are unchanged.
+- **Bad:** The package contains a binary for one platform, as in [ADR-0009](0009-per-platform-native-hook-packaging.md). _Mitigation:_ build on the machine that runs it.
+- **Bad:** The guard fails open on infrastructure errors, and the warning goes to the OpenCode server process rather than to the conversation. _Mitigation:_ not addressed here; failing closed is a separate decision.
+- **Bad:** The plugin API may change between OpenCode releases. _Mitigation:_ repeat the smoke test below on each upgrade.
+- **Neutral:** The main session is not guarded, as with the Claude plugin, whose guard applies to `oathbound:` agents.
+
+### Confirmation
+
+`test/opencode.test.cjs` covers conversion, the package, the guard adapter and the installer. A manual smoke test on OpenCode 2.7.0 and Windows used an isolated configuration directory and a local scripted model provider: the eight agents were listed, `git push` from `oathbound-smith` was refused both directly and as a launched subagent, `read` without `limit` from `oathbound-scout` was refused, and existing user skill and agent definitions were kept. Linux, macOS and Playwright MCP tool names were not tested.
+
+## References
+
+- [OpenCode plugins](https://opencode.ai/docs/build/plugins/server/)
+- [OpenCode permissions](https://opencode.ai/docs/permissions/)
+- [Claude Code hooks](https://code.claude.com/docs/en/hooks)
+- [Usage](../opencode/README.md)

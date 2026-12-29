@@ -316,7 +316,7 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
     if (!file.isFile()) continue;
     const original = path.join(file.parentPath, file.name);
     const rel = path.relative(path.join(ROOT, 'skills'), original);
-    if (/^SKILL\.(claude|agy|codex)\.md$/.test(file.name)) {
+    if (/^SKILL\.(claude|agy|codex|opencode)\.md$/.test(file.name)) {
       assert.equal(fs.existsSync(path.join(skills, rel)), false, `Override must not leak: ${rel}`);
       continue;
     }

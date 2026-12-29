@@ -16,13 +16,15 @@ const LEGACY_IDS = [
   'mago', 'cacador', 'sabio', 'bardo', 'escriba', 'docs', 'qa'
 ];
 
-const ALLOWED_RUNNERS = ['all', 'claude', 'agy', 'codex'];
+// `opencode` is opt-in only: `all` does not include it.
+const ALLOWED_RUNNERS = ['all', 'claude', 'agy', 'codex', 'opencode'];
 const {
   selectSkillFiles,
   parseSkillList,
   loadSkillConflicts,
   resolveExcludedSkills
 } = require('./skill-selection.cjs');
+const { installOpencode, formatReport } = require('./install-opencode.cjs');
 
 function sha256(content: Buffer | string): string {
   return crypto.createHash('sha256').update(content).digest('hex');
@@ -73,7 +75,9 @@ function walkFiles(directory: string): string[] {
 interface InstallOptions {
   project?: string;
   global?: boolean;
-  runner?: 'all' | 'claude' | 'agy' | 'codex';
+  runner?: 'all' | 'claude' | 'agy' | 'codex' | 'opencode';
+  dryRun?: boolean;
+  uninstall?: boolean;
   upgrade?: boolean;
   auditDocs?: boolean;
   dedupeSkills?: boolean;
@@ -138,6 +142,10 @@ function parseArgs(args: string[]): InstallOptions {
       options.codexSubagentGuard = true;
     } else if (arg === '--codex-session-wide-guard') {
       options.codexSubagentGuard = false;
+    } else if (arg === '--dry-run') {
+      options.dryRun = true;
+    } else if (arg === '--uninstall') {
+      options.uninstall = true;
     } else if (arg === '--prune') {
       options.prune = true;
     } else if (arg === '--exclude-skills' || arg.startsWith('--exclude-skills=')) {
@@ -153,7 +161,7 @@ function parseArgs(args: string[]): InstallOptions {
     } else if (arg === '--disable-builtins') {
       options.disableBuiltins = true;
     } else if (arg === '--help' || arg === '-h') {
-      console.log('Usage: node tools/install.ts [--project <dir> | --global] [--runner <all|claude|agy|codex>] [--upgrade] [--audit-docs] [--no-dedupe-skills] [--hooks-only] [--prune] [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--disable-builtins] [--codex-subagent-guard | --codex-session-wide-guard]');
+      console.log('Usage: node tools/install.ts [--project <dir> | --global] [--runner <all|claude|agy|codex|opencode>] [--upgrade] [--dry-run] [--uninstall] [--audit-docs] [--no-dedupe-skills] [--hooks-only] [--prune] [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--disable-builtins] [--codex-subagent-guard | --codex-session-wide-guard]');
       process.exit(0);
     } else {
       throw new Error(`Unknown or incomplete option: ${arg}`);
@@ -177,6 +185,8 @@ function parseArgs(args: string[]): InstallOptions {
   if (!options.global && options.disableBuiltins) {
     throw new Error('--disable-builtins is only available for global installations.');
   }
+
+  assertOpencodeOptions(options);
 
   if (!projectSpecified && !options.global) {
     options.project = process.cwd();
@@ -542,12 +552,24 @@ function moveFolderSafely(srcDir: string, destDir: string): void {
   fs.renameSync(srcDir, destination);
 }
 
+function assertOpencodeOptions(options: InstallOptions): void {
+  if (options.runner !== 'opencode') {
+    if (options.dryRun || options.uninstall) throw new Error('--dry-run and --uninstall require --runner opencode.');
+    return;
+  }
+  if (options.auditDocs || options.hooksOnly || options.prune || options.disableBuiltins) {
+    throw new Error('--audit-docs, --hooks-only, --prune and --disable-builtins do not apply to --runner opencode.');
+  }
+}
+
 function install(options: InstallOptions) {
   const isGlobal = Boolean(options.global);
   const runner = options.runner || 'all';
   if (!ALLOWED_RUNNERS.includes(runner)) {
     throw new Error(`Unsupported runner: ${runner}`);
   }
+  assertOpencodeOptions({ ...options, runner });
+  if (runner === 'opencode') return installOpencode(options);
   if (isGlobal && options.auditDocs) {
     throw new Error('--audit-docs is only available for project installations.');
   }
@@ -1085,6 +1107,10 @@ if (require.main === module) {
   try {
     const options = parseArgs(process.argv.slice(2));
     const result = install(options);
+    if (options.runner === 'opencode') {
+      console.log(formatReport(result));
+      process.exit(0);
+    }
     console.log(`Oathbound successfully installed in: ${result.targetRoot}`);
     console.log(`Manifest generated at: ${result.manifestPath}`);
     if (result.skippedSkills) {

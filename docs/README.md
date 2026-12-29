@@ -5,6 +5,7 @@ Official documentation indexes for supported harnesses. Links point to vendor so
 - [Claude Code](claude/README.md)
 - [Antigravity CLI](antigravity/README.md)
 - [Codex CLI and OpenAI Skills](codex/README.md)
+- [OpenCode plugin usage](opencode/README.md)
 
 Earlier decisions and experiments:
 - [ADR-0001 — Per-prompt skill suggestions with Jev (experiment closed)](adr/0001-sugestao-de-skill-com-jev.md)
@@ -35,6 +36,7 @@ Package policies and architecture:
 - [ADR-0026 — Ship Hermes skills as a native plugin (Accepted)](adr/0026-hermes-native-skill-plugin.md)
 - [ADR-0027 — Route the Hermes Advisor through delegation options (Proposed)](adr/0027-hermes-advisor-through-delegation-options.md)
 - [ADR-0028 — Remind the Hermes executor about the Advisor after repeated failures (Proposed)](adr/0028-hermes-advisor-reminder-hook.md)
+- [ADR-0029 — Ship Oathbound to OpenCode as a self-contained local plugin (Proposed)](adr/0029-opencode-plugin-port.md)
 
 ## Research
 
