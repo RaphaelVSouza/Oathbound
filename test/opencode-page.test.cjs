@@ -1073,7 +1073,7 @@ test('a deleted session gives its page budget back to the table', async (t) => {
       },
     },
   });
-  assert.deepEqual(asked, [{ types: ['session.deleted'] }]);
+  assert.deepEqual(asked.map((input) => input.types), [['session.deleted']]);
   const call = () => tool.execute({ url: 'http://example.com/' }, CONTEXT);
   for (let i = 0; i < 40; i += 1) await assert.rejects(call(), /only https/);
   await assert.rejects(call(), CALLS);

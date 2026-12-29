@@ -38,6 +38,7 @@ Package policies and architecture:
 - [ADR-0028 — Remind the Hermes executor about the Advisor after repeated failures (Proposed)](adr/0028-hermes-advisor-reminder-hook.md)
 - [ADR-0029 — Ship Oathbound to OpenCode as a self-contained local plugin (Proposed)](adr/0029-opencode-plugin-port.md)
 - [ADR-0030 — Read web pages in OpenCode through the plugin's own read-only tool (Proposed)](adr/0030-opencode-read-only-page-tool.md)
+- [ADR-0031 — Watch OpenCode subagents for loops and stalls from inside the plugin (Proposed)](adr/0031-opencode-subagent-monitor.md)
 
 ## Research
 
