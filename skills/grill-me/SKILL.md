@@ -21,5 +21,5 @@ Assume the requester is a software engineer: skip basic explanations and go stra
    - Prefer a blocking question tool when available. If the tool only acknowledges submission, keep the turn active using the host's wait mechanism until the user replies or cancels. An acknowledgment is not an answer.
    - If the host cannot keep an asynchronous questionnaire open, ask in chat and await the next turn.
 3. **Give your recommendation:** For each question involving a trade-off, state which option you recommend and why in 1 line.
-4. **Stop when settled:** Do not invent extra questions once scope, contracts, edge cases, and validation are defined.
-5. **Final summary:** When finished, deliver a compact summary of settled decisions before starting implementation (or wait for `ok`).
+4. **Stop when settled:** Do not invent extra questions once scope, contracts, edge cases, and validation are defined, including measurable success criteria and the riskiest assumption (ask for them if missing).
+5. **Final summary:** When finished, deliver a compact summary of settled decisions before starting implementation (or wait for `ok`). List unresolved or deferred points as open questions; never present an unanswered decision as settled or fill it with your recommendation.

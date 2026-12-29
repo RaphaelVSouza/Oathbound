@@ -200,7 +200,7 @@ test('generates isolated plugins with agents and portable hooks without overwrit
       assert.deepEqual(fs.readFileSync(path.join(out, 'skills/create-workflow/references', file)),
         fs.readFileSync(path.join(ROOT, 'skills/create-workflow/references', file)));
     }
-    assert.equal(fs.readdirSync(path.join(out, 'skills')).length, runner === 'agy' ? 15 : 13);
+    assert.equal(fs.readdirSync(path.join(out, 'skills')).length, runner === 'agy' ? 18 : 16);
     assert.equal(fs.existsSync(path.join(out, 'skills/refactor-safely')), runner !== 'claude');
     const commitSkill = fs.readFileSync(path.join(out, 'skills/git-commiter/SKILL.md'), 'utf8');
     assert.match(commitSkill, /^description: .*when the user asks to commit changes/m);
@@ -286,6 +286,7 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
   assert.deepEqual(fs.readdirSync(skills).sort(), [
     'api-contract-design',
     'architecture-advisor',
+    'chaos-engineering',
     'create-adr',
     'create-spec',
     'create-workflow',
@@ -293,10 +294,12 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
     'git-commiter',
     'grill-me',
     'incident-postmortem',
+    'make-guidelines',
     'migration',
     'oathkeeper',
     'refactor-safely',
     'surgical-patch',
+    'tdd',
     'test-strategy'
   ]);
   assert.match(fs.readFileSync(path.join(skills, 'oathkeeper/references/codex.md'), 'utf8'), /v2.*`spawn_agent`.*v1.*`send_input`/s);

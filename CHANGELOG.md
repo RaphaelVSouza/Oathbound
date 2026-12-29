@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Adds the `chaos-engineering`, `make-guidelines` and `tdd` skills. The first two run on explicit invocation only and are adapted from [ship-it](https://github.com/samsantosb/ship-it) (MIT), with the notice inside each skill folder.
+- `create-spec` asks to reuse existing structures, map criteria to checks and slice larger work; `grill-me` keeps unanswered decisions open; `test-strategy` covers access, hostile input and precision cases.
+
 ## [0.50.0-alpha.105] - 2026-12-05
 
 - Requires `goal`, literal `failure_evidence` (at most 40 lines), and `proposed_hypothesis` in Advisor briefs, and tells the advisor subagent to answer only from the brief ([ADR-0027](docs/adr/0027-hermes-advisor-through-delegation-options.md)).
