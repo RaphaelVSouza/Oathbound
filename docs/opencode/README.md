@@ -103,4 +103,5 @@ Two OpenCode behaviours are outside the plugin's control:
 - The workflows in `workflows/` are not packaged.
 - OpenCode 2.7.0 offers no `webfetch` tool to these roles: page fetching is part of Code Mode, which they are refused. `oathbound-scholar` can search the web but cannot open a page.
 - `oathbound-scholar` can only `read`, `grep` and `glob` inside the opened folder, and cannot read `.git` or common credential files ([Scholar file access](#scholar-file-access)).
+- Oathbound roles are offered only their own tools. MCP tools you configured are not offered to them, apart from the Playwright ones for `oathbound-breaker`.
 - The package does not provide RTK output filtering.

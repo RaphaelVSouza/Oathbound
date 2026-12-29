@@ -21,6 +21,10 @@ const TOOL_MAP = {
 // Only deny rules are emitted: an allow rule would be appended after the user's own and override them.
 const DENIABLE_ACTIONS = ['read', 'glob', 'grep', 'edit', 'shell', 'webfetch', 'websearch', 'skill', 'subagent', 'execute', 'question', 'generate_image'];
 
+// Tools OpenCode adds that no role uses. The plugin also removes them per request, since a user allow rule
+// overrides these.
+const UNUSED_TOOLS = ['automation_*', 'opencode_*', 'machine_*', 'browser', 'browser_*', 'classify', 'cancel', 'cd', 'handoff', 'todowrite', 'generate_video'];
+
 const HOST_NOTE = [
   'Host: OpenCode. Read the Claude Code tool names below as follows: Read is `read` (path, offset, limit), Grep is `grep`, Glob is `glob`,',
   'Bash and PowerShell are `shell`, Edit is `edit`, Write is `write`, WebFetch is `webfetch`, WebSearch is `websearch`, Skill is `skill`.',
@@ -91,7 +95,7 @@ function convertAgent(raw, file, skillsDir = path.join(__dirname, '..', 'skills'
   const tools = [...new Set(fields.tools.split(',').map((tool) => tool.trim()).filter(Boolean).flatMap((tool) => mapTool(tool, file)))];
   const granted = new Set(tools.map((tool) => ({ write: 'edit', patch: 'edit' })[tool] ?? tool));
   const role = ROLE_TEXT[fields.name] ?? {};
-  const permissions = [...DENIABLE_ACTIONS.filter((action) => !granted.has(action)), ...(role.deny ?? [])]
+  const permissions = [...DENIABLE_ACTIONS.filter((action) => !granted.has(action)), ...UNUSED_TOOLS, ...(role.deny ?? [])]
     .map((action) => ({ action, resource: '*', effect: 'deny' }));
   const markdown = [
     '---',
