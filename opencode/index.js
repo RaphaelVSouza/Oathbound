@@ -65,6 +65,113 @@ export function createToolGuard({ agents, binary, directory, guard = runGuard, e
   };
 }
 
+function isPlainObject(value) {
+  if (value === null || typeof value !== 'object') return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function readRoutes(routes) {
+  if (!isPlainObject(routes)) throw new Error('Oathbound: "routes" must be an object of name -> { model, use }.');
+  const entries = Object.entries(routes);
+  if (entries.length === 0) throw new Error('Oathbound: "routes" is empty.');
+  return new Map(entries.map(([name, route]) => {
+    if (name.trim() === '') throw new Error('Oathbound: a route name is blank.');
+    if (!isPlainObject(route)) throw new Error(`Oathbound: route "${name}" must be an object with "model" and "use".`);
+    if (typeof route.model !== 'string') throw new Error(`Oathbound: route "${name}" needs a "model" string.`);
+    parseModel(route.model);
+    if (typeof route.use !== 'string' || route.use.trim() === '') {
+      throw new Error(`Oathbound: route "${name}" needs a "use" string.`);
+    }
+    return [name, { model: route.model, use: route.use }];
+  }));
+}
+
+/**
+ * Builds the handlers that add named model routes to the built-in `subagent` tool.
+ * Returns `null`, after reporting the problem through `warn`, when `routes` is not a non-empty object of
+ * name -> `{ model: "provider/model[#variant]", use }`. Never throws while building.
+ *
+ * - `transform`: for `ctx.tool.transform`; adds the optional `route` input and lists the routes in the description.
+ * - `verify(tools)`: takes `ctx.tool.list()` and warns when the transformed definition is not the registered one.
+ * - `before`: for `execute.before`; replaces `route` with its `model`. Throws (which blocks the call) on an
+ *   unknown or non-string route, or a route combined with a non-empty `model`.
+ * - `after`: for `execute.after`; appends the route and requested model to a completed result.
+ */
+export function createRouter({ routes, warn = console.error }) {
+  let table;
+  try {
+    table = readRoutes(routes);
+  } catch (error) {
+    warn(`${error.message} Model routes are disabled.`);
+    return null;
+  }
+  const names = [...table.keys()].join(', ');
+  const help = [
+    'Choose `route` per delegation by task difficulty; omit it for the agent\'s default model (follow-ups keep theirs).',
+    ...Array.from(table, ([name, route]) => `- ${name}: ${route.use}`),
+  ].join('\n');
+  const chosen = new Map();
+  const callKey = (event) => `${event.sessionID}/${event.messageID}/${event.id}`;
+  let applied;
+  let warned = false;
+  const inactive = (reason) => {
+    if (warned) return;
+    warned = true;
+    warn(`Oathbound: model routes are inactive, ${reason}.`);
+  };
+
+  return {
+    transform(editor) {
+      // An exception escaping a transform makes OpenCode disable the whole plugin, guard included.
+      try {
+        editor.update('subagent', (tool) => {
+          const input = tool.input.mapFields((fields) => ({
+            ...fields,
+            route: fields.model.annotate({ description: 'Model route name listed in this tool\'s description.' }),
+          }));
+          tool.description = `${tool.description}\n\n${help}`;
+          tool.input = input;
+          applied = input;
+        });
+      } catch (error) {
+        inactive(`the subagent tool could not be extended (${error.message})`);
+      }
+    },
+    verify(tools) {
+      if (!Array.isArray(tools)) return;
+      const tool = tools.find((candidate) => candidate.id === 'subagent');
+      if (!tool) inactive('there is no subagent tool');
+      else if (applied === undefined || tool.input !== applied) inactive('OpenCode kept the original subagent definition');
+    },
+    before(event) {
+      if (event.tool !== 'subagent' || !isPlainObject(event.input) || !Object.hasOwn(event.input, 'route')) return;
+      const { route, ...input } = event.input;
+      if (route === undefined || route === null || route === '') {
+        event.input = input;
+        return;
+      }
+      if (typeof route !== 'string') throw new Error(`Oathbound: "route" must be a string. Valid routes: ${names}.`);
+      if (!table.has(route)) throw new Error(`Oathbound: unknown route "${route}". Valid routes: ${names}.`);
+      if (input.model) throw new Error('Oathbound: ambiguous call, pass "route" or "model", not both.');
+      event.input = { ...input, model: table.get(route).model };
+      chosen.set(callKey(event), route);
+    },
+    after(event) {
+      if (event.tool !== 'subagent') return;
+      const key = callKey(event);
+      const route = chosen.get(key);
+      if (route === undefined) return;
+      chosen.delete(key);
+      if (event.status !== 'completed') return;
+      const { content } = event.result;
+      const parts = typeof content === 'string' ? [{ type: 'text', text: content }] : content ?? [];
+      const text = `Route "${route}": requested model ${table.get(route).model}.`;
+      event.result = { ...event.result, content: [...parts, { type: 'text', text }] };
+    },
+  };
+}
+
 export default {
   id: 'oathbound',
   async setup(ctx) {
@@ -98,5 +205,26 @@ export default {
         editor.add({ ...skill, path, content: body(readFileSync(path, 'utf8')) });
       }
     });
+
+    // Routes are optional and go last, so that no failure here can cost the guard, agents or skills.
+    try {
+      const router = ctx.options?.routes === undefined ? null : createRouter({ routes: ctx.options.routes });
+      if (!router) return;
+      // The transform goes last: without it no `route` is advertised, which leaves the hooks inert.
+      await ctx.tool.hook('execute.before', router.before);
+      await ctx.tool.hook('execute.after', router.after);
+      await ctx.tool.transform(router.transform);
+      // Built-in tools register before external plugins, and reading the list applies the transform above.
+      // A failed read proves nothing either way, so it stays silent rather than risk a false warning.
+      let tools;
+      try {
+        tools = await ctx.tool.list();
+      } catch {
+        return;
+      }
+      router.verify(tools);
+    } catch (error) {
+      console.error(`Oathbound: model routes could not be set up (${error?.message ?? error}).`);
+    }
   },
 };

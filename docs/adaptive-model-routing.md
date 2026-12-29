@@ -3,10 +3,13 @@
 ## Objective and Scope
 
 The explicitly invoked Oathkeeper skill selects a role by responsibility, then selects model and effort by
-the delegated task's complexity. This applies to Claude, Codex and Antigravity.
+the delegated task's complexity. This applies to Claude, Codex, Antigravity and
+OpenCode.
 The orchestrator remains `oathkeeper`; there is no `oathseeker` rename.
 This is an instruction policy, not a deterministic runtime router or a benchmark.
-It adds no dependency, hook, extra role or automatic installation update.
+It adds no dependency, hook, extra role or automatic installation update. The
+optional OpenCode [model routes](opencode/README.md#model-routes) are a separate
+plugin feature that uses hooks ([ADR-0029](adr/0029-opencode-plugin-port.md)).
 
 ## Selection Contract
 
@@ -73,6 +76,13 @@ Argon remains an allowed Antigravity alternative when Neon is unavailable and
 the invocation supports it. Neon Extra (`xhigh`) is an escalation option only
 when evidence warrants deeper reasoning and the approved budget permits it.
 
+OpenCode has no fixed model names in this policy. When the `subagent` tool lists
+configured routes, map the tier to a route: routine to `cheap` or `fast`,
+standard to `standard`, complex to `deep`, or the closest listed route when names
+differ. With no routes, keep the agent default. The route names a requested
+model, so record the observed model as `unverified` unless runtime metadata
+shows it.
+
 ## Capability and Precedence Rules
 
 - User/project pins, organization restrictions, environment-forced settings and
@@ -116,7 +126,8 @@ reasoning failure, report the diagnosis and unresolved criterion.
 
 ## Validation and Acceptance
 
-- Offline policy-contract checks cover all runners, required routing fields,
+- Offline policy-contract checks cover Claude, Codex and Antigravity (not yet
+  the OpenCode tier mapping), required routing fields,
   provider mappings, shared safeguards and unchanged role model defaults.
 - Package tests verify the policy survives all three distributions. Installer
   tests verify legacy local agents and profiles survive upgrade untouched.
