@@ -38,10 +38,54 @@ test('the limit is the smaller of the absolute value and 60% of the window', asy
   const at = async (size, options, models) => (await (await rules({ messages: [assistant(size)], models, options })).step()).length;
   assert.equal(await at(60_000, {}, [model(100_000)]), 1);
   assert.equal(await at(59_999, {}, [model(100_000)]), 0);
-  assert.equal(await at(80_000, {}, [model(1_000_000, { modelID: 'claude-haiku-5-5' })]), 1);
-  assert.equal(await at(79_999, {}, [model(1_000_000, { modelID: 'claude-haiku-5-5' })]), 0);
-  assert.equal(await at(100_000, {}, [model(1_000_000, { modelID: 'claude-haiku-4-5' })]), 0);
+  assert.equal(await at(150_000, {}, [model(1_000_000, { modelID: 'claude-haiku-5-5' })]), 1);
+  assert.equal(await at(149_999, {}, [model(1_000_000, { modelID: 'claude-haiku-5-5' })]), 0);
   assert.equal(await at(5_000, { modelLimits: { 'p/m': 5_000 } }, [model(1_000_000)]), 1);
+});
+
+// The limit named in the notice for a model, or null when a size of 199999 raises none.
+async function limitOf({ providerID = 'p', id = 'm', modelID, window = 1_000_000, options = {}, listed = true }) {
+  const messages = [assistant(199_999, { model: { providerID, id } })];
+  const models = listed ? [model(window, { providerID, id, modelID: modelID ?? id })] : [];
+  const [notice] = await (await rules({ messages, models, options: { noticeTokens: 190_000, windowShare: 1, ...options } })).step();
+  return notice ? Number(/limit (\d+)/.exec(notice.text)[1]) : null;
+}
+
+test('without configuration a Haiku model gets noticeTokens, capped by the window', async () => {
+  assert.equal(await limitOf({ providerID: 'other', id: 'claude-haiku-5-6' }), 190_000);
+  assert.equal(await limitOf({ providerID: 'claude-agent', id: 'haiku', listed: false }), 190_000);
+  assert.equal(await limitOf({ id: 'haiku', window: 40_000 }), 40_000);
+  assert.equal(await limitOf({ id: 'haiku', window: 40_000, options: { modelLimits: { '*haiku*': 60_000 } } }), 40_000);
+});
+
+test('model limit patterns: exact key first, then the most specific pattern, then config order', async () => {
+  const of = (modelLimits, extra = {}) => limitOf({ id: 'claude-haiku-5-6', ...extra, options: { modelLimits } });
+  assert.equal(await of({ '*haiku*': 120_000 }), 120_000);
+  assert.equal(await of({ '*HAIKU*': 195_000 }), 195_000);
+  assert.equal(await of({ '*haiku-5*': 30_000, 'p/claude-haiku-5-6': 40_000 }), 40_000);
+  assert.equal(await of({ '*haiku*': 30_000, 'p/*haiku-5*': 40_000, '*haiku-5*': 50_000 }), 40_000);
+  assert.equal(await of({ '*-haiku*': 40_000, '*claude*': 30_000 }), 40_000);
+  assert.equal(await of({ '*claude*': 30_000, '*-haiku*': 40_000 }), 30_000);
+  assert.equal(await of({ 'p/fast': 40_000, 'p/claude-haiku-5-6': 50_000 }, { id: 'fast', modelID: 'claude-haiku-5-6' }), 40_000);
+  assert.equal(await of({ 'p/*': 40_000, '*claude-haiku*': 50_000 }, { id: 'fast', modelID: 'claude-haiku-5-6' }), 50_000);
+});
+
+test('model limit patterns span /, take other characters literally and may match nothing', async () => {
+  const of = (modelLimits, ref) => limitOf({ ...ref, options: { modelLimits } });
+  const flash = { providerID: 'deepseek', id: 'v4/DeepSeek-Flash' };
+  assert.equal(await of({ 'deepseek/*flash*': 40_000 }, flash), 40_000);
+  assert.equal(await of({ 'deepseek/*pro*': 40_000 }, flash), 190_000);
+  assert.equal(await of({ '*seek/v4': 40_000 }, flash), 190_000);
+  assert.equal(await of({ 'p/m*m': 40_000 }, {}), 190_000);
+  assert.equal(await of({ '*gpt-5.6*': 40_000 }, { id: 'gpt-5-6' }), 190_000);
+  assert.equal(await of({ '*gpt-5.6*': 40_000 }, { id: 'gpt-5.6' }), 40_000);
+  assert.equal(await of({ '*(a+)?[b]*': 40_000 }, { id: 'x(a+)?[b]' }), 40_000);
+});
+
+test('a many-star pattern that cannot match is fast', async () => {
+  const started = performance.now();
+  assert.equal(await limitOf({ id: 'a'.repeat(200), options: { modelLimits: { [`${'*a'.repeat(40)}*b`]: 40_000 } } }), 190_000);
+  assert.ok(performance.now() - started < 1000);
 });
 
 test('one notice per growth, again after a compaction', async () => {

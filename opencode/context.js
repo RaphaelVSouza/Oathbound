@@ -14,8 +14,6 @@ export function readContextSettings(options, warn = console.error) {
 }
 
 const SOURCE = 'oathbound-context';
-const HAIKU = /haiku[-.]?5[-.]5(?!\d)/i;
-const HAIKU_TOKENS = 80_000;
 // Both callers sit in the user's way: a host read that never answers must not hold the session.
 const DEADLINE_MS = 3000;
 const ENDED = new Set(['session.execution.succeeded', 'session.execution.failed', 'session.execution.interrupted']);
@@ -23,6 +21,33 @@ const ENDED = new Set(['session.execution.succeeded', 'session.execution.failed'
 const total = (tokens) => tokens
   ? (tokens.input ?? 0) + (tokens.output ?? 0) + (tokens.reasoning ?? 0) + (tokens.cache?.read ?? 0) + (tokens.cache?.write ?? 0)
   : 0;
+
+// Plain substring search: a regex with many wildcards can backtrack without bound.
+function matches(pattern, name) {
+  const [head, ...parts] = pattern.toLowerCase().split('*');
+  const tail = parts.pop();
+  const text = name.toLowerCase();
+  const end = text.length - tail.length;
+  if (!text.startsWith(head) || !text.endsWith(tail)) return false;
+  let at = head.length;
+  for (const part of parts) {
+    const found = text.indexOf(part, at);
+    if (found < 0) return false;
+    at = found + part.length;
+  }
+  return at <= end;
+}
+
+// Exact key first, then the pattern with the most literal characters; the stable sort keeps config order on ties.
+function configuredLimit(modelLimits, names) {
+  const exact = names.find((name) => Object.hasOwn(modelLimits, name));
+  if (exact) return modelLimits[exact];
+  const literal = (pattern) => pattern.replaceAll('*', '').length;
+  const best = Object.keys(modelLimits)
+    .filter((key) => key.includes('*') && names.some((name) => matches(key, name)))
+    .sort((a, b) => literal(b) - literal(a))[0];
+  return modelLimits[best];
+}
 
 // What the model currently holds: everything since the last completed compaction.
 function measure(messages) {
@@ -77,9 +102,8 @@ export function createContextRules({ ctx, options, log = () => {}, now = Date.no
 
   async function limit(ref) {
     const info = ref && await modelInfo(ref);
-    const configured = ref && (options.modelLimits[`${ref.providerID}/${ref.id}`] ?? options.modelLimits[`${ref.providerID}/${info?.modelID}`]);
-    const haiku = HAIKU.test(info?.modelID ?? '') || HAIKU.test(ref?.id ?? '');
-    const base = configured ?? (haiku ? Math.min(HAIKU_TOKENS, options.noticeTokens) : options.noticeTokens);
+    const names = [ref?.id, info?.modelID].filter(Boolean).map((id) => `${ref.providerID}/${id}`);
+    const base = configuredLimit(options.modelLimits, names) ?? options.noticeTokens;
     const window = info?.limit?.context;
     return window > 0 ? Math.min(base, Math.floor(window * options.windowShare)) : base;
   }

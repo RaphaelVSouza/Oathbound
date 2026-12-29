@@ -31,6 +31,7 @@ We will apply context rules to `oathbound-*` subagents, on by default.
 - At the limit, the subagent gets a notice: finish if nearly done, otherwise complete the current item and reply with a `HANDOFF` report. It is given once, and again only after a compaction.
 - A follow-up from the parent to an idle child that is above a size threshold and past the assumed cache lifetime is refused, so the parent starts a fresh subagent.
 - At most two continuations per task is instruction text in `oathkeeper`. The plugin does not enforce it.
+- The limit can be set per model by exact `provider/model` name or a `*` pattern. Every model without such an entry uses `noticeTokens`, 150,000 by default.
 - The plugin option `contextRules` tunes the limits or turns the rules off.
 
 The rationale is our judgement. [Chroma's context rot report](https://research.trychroma.com/context-rot) finds that reliability falls as input length grows. [Anthropic's harness design article](https://www.anthropic.com/engineering/harness-design-long-running-apps) reports that a newer model needed no context resets where an earlier one did. We therefore use a notice rather than a forced stop. The numeric limits are also our judgement, taken from neither source, and are to be tuned from the agent log.
