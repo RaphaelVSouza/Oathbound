@@ -4,6 +4,10 @@
 
 - Adds the `chaos-engineering`, `make-guidelines` and `tdd` skills. The first two run on explicit invocation only and are adapted from [ship-it](https://github.com/samsantosb/ship-it) (MIT), with the notice inside each skill folder.
 - `create-spec` asks to reuse existing structures, map criteria to checks and slice larger work; `grill-me` keeps unanswered decisions open; `test-strategy` covers access, hostile input and precision cases.
+- Adds the `receiving-review`, `variant-analysis` and `observability` skills. `receiving-review` is adapted from [superpowers](https://github.com/obra/superpowers) and `observability` from [agent-skills](https://github.com/addyosmani/agent-skills) (both MIT), with the notice inside each skill folder.
+- Packages `appsec-reference`, which `sentinel` preloads but built packages did not contain. It gains more CWE rows, a refutation step, and dependency and CI workflow references; the OpenCode build inlines it into the `sentinel` prompt.
+- `sentinel` reviews dependency and CI workflow changes without network access, and `oathkeeper` triggers it for them.
+- `oathkeeper` gains a session handoff format; `test-strategy` covers property-based tests and `diagnosing-bugs` tightens performance measurement.
 
 ## [0.50.0-alpha.105] - 2026-12-05
 

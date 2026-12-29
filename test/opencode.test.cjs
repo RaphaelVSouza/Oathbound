@@ -46,6 +46,15 @@ test('agent conversion rejects a tool without an OpenCode mapping', () => {
   assert.throws(() => convertAgent(raw, 'x.md'), /No OpenCode mapping for tool "Teleport"/);
 });
 
+test('agent conversion inlines preloaded skills and rejects a missing one', (t) => {
+  const file = path.join(ROOT, 'claude', 'agents', 'sentinel.md');
+  const { markdown } = convertAgent(fs.readFileSync(file, 'utf8'), 'sentinel.md');
+  assert.match(markdown, /^## Preloaded skill: appsec-reference$/m);
+  assert.match(markdown, /\| 862 \| Missing Authorization \| REVIEW \|/);
+  const raw = '---\nname: x\ndescription: d\ntools: Read\nskills:\n  - absent\n---\nbody\n';
+  assert.throws(() => convertAgent(raw, 'x.md', tmp(t)), /Preloaded skill "absent" not found/);
+});
+
 test('the opencode package is self-contained and keeps overrides out of other hosts', needsBinary, (t) => {
   const out = tmp(t);
   stageOpencodePackage(out, ROOT);

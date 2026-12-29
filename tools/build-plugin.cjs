@@ -174,7 +174,7 @@ function writeOpencodePackage(ctx, nativeBin, options) {
   const agentsSrc = path.join(sourceRoot, 'claude', 'agents');
   fs.mkdirSync(path.join(out, 'agents'));
   for (const file of fs.readdirSync(agentsSrc).filter((name) => name.endsWith('.md')).sort()) {
-    const agent = convertAgent(fs.readFileSync(path.join(agentsSrc, file), 'utf8'), file);
+    const agent = convertAgent(fs.readFileSync(path.join(agentsSrc, file), 'utf8'), file, path.join(sourceRoot, 'skills'));
     fs.writeFileSync(path.join(out, 'agents', `${agent.id}.md`), agent.markdown, { flag: 'wx' });
     agents[agent.id] = agent.policy;
   }

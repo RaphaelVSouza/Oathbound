@@ -51,15 +51,33 @@ function mapTool(name, file) {
   return TOOL_MAP[name];
 }
 
+// OpenCode has no frontmatter preload and read-only roles are denied the `skill` tool, so the skill text goes into the prompt.
+function inlineSkills(list, file, skillsDir) {
+  return list.replace(/[[\]"']/g, '').split(/,|(?:^|\s)-\s+/).map((name) => name.trim()).filter(Boolean).flatMap((name) => {
+    const override = path.join(skillsDir, name, 'SKILL.opencode.md');
+    const source = fs.existsSync(override) ? override : path.join(skillsDir, name, 'SKILL.md');
+    if (!fs.existsSync(source)) throw new Error(`Preloaded skill "${name}" not found in ${skillsDir} for ${file}`);
+    return [
+      '',
+      `## Preloaded skill: ${name}`,
+      '',
+      `Relative links below point into the \`${name}\` skill directory of the Oathbound plugin.`,
+      '',
+      parseMarkdown(fs.readFileSync(source, 'utf8'), source).body,
+    ];
+  });
+}
+
 /**
  * Converts one Claude agent file to OpenCode.
  *
  * @param {string} raw Claude agent Markdown.
  * @param {string} file Name used in errors.
+ * @param {string} [skillsDir] Source of the skills named in the agent's `skills` list, inlined into the prompt.
  * @returns {{id: string, markdown: string, policy: {guardType: string, tier: string, tools: string[]}}}
- * @throws {Error} When frontmatter is missing or lists a tool without a mapping.
+ * @throws {Error} When frontmatter is missing, lists a tool without a mapping or a skill that does not exist.
  */
-function convertAgent(raw, file) {
+function convertAgent(raw, file, skillsDir = path.join(__dirname, '..', 'skills')) {
   const { fields, body } = parseMarkdown(raw, file);
   if (!fields.name || !fields.description || !fields.tools) throw new Error(`Agent needs name, description and tools: ${file}`);
   const tools = [...new Set(fields.tools.split(',').map((tool) => tool.trim()).filter(Boolean).flatMap((tool) => mapTool(tool, file)))];
@@ -75,6 +93,7 @@ function convertAgent(raw, file) {
     HOST_NOTE,
     '',
     body.replaceAll('mcp__playwright__', 'playwright_'),
+    ...inlineSkills(fields.skills || '', file, skillsDir),
     '',
   ].join('\n');
   return { id: `oathbound-${fields.name}`, markdown, policy: { guardType: `oathbound:${fields.name}`, tier: fields.model, tools } };
