@@ -11,7 +11,8 @@ const TOOL_MAP = {
   PowerShell: ['shell'],
   Edit: ['edit', 'patch'],
   Write: ['write', 'patch'],
-  WebFetch: ['webfetch'],
+  // OpenCode has no page reader; the plugin's own tool stands in for it.
+  WebFetch: ['oathbound_page'],
   WebSearch: ['websearch'],
   Skill: ['skill'],
   // Claude's deferred-tool loader has no OpenCode counterpart.
@@ -25,17 +26,32 @@ const DENIABLE_ACTIONS = ['read', 'glob', 'grep', 'edit', 'shell', 'webfetch', '
 // overrides these.
 const UNUSED_TOOLS = ['automation_*', 'opencode_*', 'machine_*', 'browser', 'browser_*', 'classify', 'cancel', 'cd', 'handoff', 'todowrite', 'generate_video'];
 
-const HOST_NOTE = [
+const hostNote = (webFetch) => [
   'Host: OpenCode. Read the Claude Code tool names below as follows: Read is `read` (path, offset, limit), Grep is `grep`, Glob is `glob`,',
-  'Bash and PowerShell are `shell`, Edit is `edit`, Write is `write`, WebFetch is `webfetch`, WebSearch is `websearch`, Skill is `skill`.',
+  `Bash and PowerShell are \`shell\`, Edit is \`edit\`, Write is \`write\`,${webFetch ? ` WebFetch is \`${webFetch}\` (url, find, section),` : ''} WebSearch is \`websearch\`, Skill is \`skill\`.`,
   'Tools outside this role are refused. RTK output filtering is only present if the user installed it.',
 ].join(' ');
 
-// Role rules that apply to OpenCode only.
+// Role text that applies to OpenCode only. `replace` entries must match the Claude agent body exactly.
 const ROLE_TEXT = {
   scholar: {
     // A second layer only: a user's allow rule overrides it, and the plugin enforces the boundary itself.
     deny: ['external_directory'],
+    replace: [
+      [
+        '- `WebFetch` may require interactive or profile availability; if unavailable or rejected, fall back to `WebSearch` and report the gap in `GAPS`.',
+        '- If `oathbound_page` is unavailable or refuses a page, fall back to `WebSearch` and report the gap in `GAPS`.',
+      ],
+    ],
+    append: [
+      '## OpenCode research path',
+      '',
+      '- Cheapest first: the installed library code and types (`grep`, `read`), then `websearch`, then one section of a page (`oathbound_page` with `find` or `section`).',
+      '- Find the official source through the package registry (`https://registry.npmjs.org/<name>/<version>`, `https://pypi.org/pypi/<name>/<version>/json`), matching the version asked.',
+      '- Never put project code, project names or paths in a search or a URL.',
+      '- `read`, `grep` and `glob` only reach files inside the open project. A session gets a limited number of page calls: when told the limit is reached, answer with what you have.',
+      '- When no official source was found, say so in `GAPS`.',
+    ],
   },
 };
 
@@ -93,10 +109,17 @@ function convertAgent(raw, file, skillsDir = path.join(__dirname, '..', 'skills'
   const { fields, body } = parseMarkdown(raw, file);
   if (!fields.name || !fields.description || !fields.tools) throw new Error(`Agent needs name, description and tools: ${file}`);
   const tools = [...new Set(fields.tools.split(',').map((tool) => tool.trim()).filter(Boolean).flatMap((tool) => mapTool(tool, file)))];
-  const granted = new Set(tools.map((tool) => ({ write: 'edit', patch: 'edit' })[tool] ?? tool));
-  const role = ROLE_TEXT[fields.name] ?? {};
+  // The page tool is registered under the `webfetch` permission.
+  const granted = new Set(tools.map((tool) => ({ write: 'edit', patch: 'edit', oathbound_page: 'webfetch' })[tool] ?? tool));
+  const role = ROLE_TEXT[fields.name] ?? { replace: [], append: [] };
   const permissions = [...DENIABLE_ACTIONS.filter((action) => !granted.has(action)), ...UNUSED_TOOLS, ...(role.deny ?? [])]
     .map((action) => ({ action, resource: '*', effect: 'deny' }));
+  let text = body.replaceAll('mcp__playwright__', 'playwright_');
+  for (const [from, to] of role.replace) {
+    if (!text.includes(from)) throw new Error(`OpenCode role text no longer matches ${file}`);
+    text = text.replace(from, () => to);
+  }
+  if (tools.includes('oathbound_page')) text = text.replaceAll('WebFetch', 'oathbound_page');
   const markdown = [
     '---',
     `description: ${JSON.stringify(fields.description)}`,
@@ -104,9 +127,10 @@ function convertAgent(raw, file, skillsDir = path.join(__dirname, '..', 'skills'
     `permissions: ${JSON.stringify(permissions)}`,
     '---',
     '',
-    HOST_NOTE,
+    hostNote(tools.includes('oathbound_page') ? 'oathbound_page' : null),
     '',
-    body.replaceAll('mcp__playwright__', 'playwright_'),
+    text,
+    ...(role.append.length ? ['', ...role.append] : []),
     ...inlineSkills(fields.skills || '', file, skillsDir),
     '',
   ].join('\n');

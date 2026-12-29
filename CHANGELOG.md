@@ -4,7 +4,7 @@
 
 - Adds an experimental OpenCode plugin with namespaced `oathbound-<role>` agents, skills and the native guard. It is opt-in: install it with `--runner opencode`, which `all` does not include ([ADR-0029](docs/adr/0029-opencode-plugin-port.md)).
 - Adds named model routes to the OpenCode plugin: the `routes` option gives the `subagent` tool an optional `route` field that selects the requested model per delegation ([usage](docs/opencode/README.md#model-routes)).
-- In OpenCode, `read`, `grep` and `glob` of `oathbound-scholar` are limited to the folder opened in OpenCode ([file access](docs/opencode/README.md#scholar-file-access)).
+- Adds the read-only `oathbound_page` tool to the OpenCode plugin so `oathbound-scholar` can read public https pages in parts, under your `webfetch` permission rules, with 40 calls and 8,000 URL characters per session. Its `read`, `grep` and `glob` are limited to the folder opened in OpenCode ([file access](docs/opencode/README.md#scholar-file-access), [usage](docs/opencode/README.md#web-pages), [ADR-0030](docs/adr/0030-opencode-read-only-page-tool.md)).
 - In OpenCode, `oathbound-scholar` can no longer `read` or `grep` `.env`, `.env.*`, `.npmrc`, `.envrc`, `.dev.vars` or `.dev.vars.*` files (except example, sample and template variants of `.env` and `.dev.vars`), and can no longer `read`, `grep` or `glob` `.git`. Credentials under any other file name stay readable.
 - In OpenCode, tools that a role does not use, including user-configured MCP tools, are no longer offered to the Oathbound roles.
 - Adds the `chaos-engineering`, `make-guidelines` and `tdd` skills. The first two run on explicit invocation only and are adapted from [ship-it](https://github.com/samsantosb/ship-it) (MIT), with the notice inside each skill folder.
