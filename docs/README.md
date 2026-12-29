@@ -39,6 +39,7 @@ Package policies and architecture:
 - [ADR-0029 — Ship Oathbound to OpenCode as a self-contained local plugin (Proposed)](adr/0029-opencode-plugin-port.md)
 - [ADR-0030 — Read web pages in OpenCode through the plugin's own read-only tool (Proposed)](adr/0030-opencode-read-only-page-tool.md)
 - [ADR-0031 — Watch OpenCode subagents for loops and stalls from inside the plugin (Proposed)](adr/0031-opencode-subagent-monitor.md)
+- [ADR-0032 — Ask OpenCode subagents to hand off instead of stopping them at a context limit (Proposed)](adr/0032-opencode-subagent-context-rules.md)
 
 ## Research
 

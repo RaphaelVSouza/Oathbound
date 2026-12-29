@@ -32,6 +32,15 @@ const hostNote = (webFetch) => [
   'Tools outside this role are refused. RTK output filtering is only present if the user installed it.',
 ].join(' ');
 
+// For roles that edit or run long: the plugin's context notice asks for this.
+const HANDOFF = [
+  '## Handoff',
+  '',
+  'When you receive an Oathbound context notice: if you are nearly done, finish. Otherwise complete only the current item and stop. Put this above your usual report, and use STATUS `PARTIAL` where the report has one:',
+  '',
+  '`HANDOFF`, then done (with evidence), remaining, failed approaches, checks run since the last edit, and changed files.',
+];
+
 // Role text that applies to OpenCode only. `replace` entries must match the Claude agent body exactly.
 const ROLE_TEXT = {
   scholar: {
@@ -53,6 +62,11 @@ const ROLE_TEXT = {
       '- When no official source was found, say so in `GAPS`.',
     ],
   },
+  smith: { replace: [], append: HANDOFF },
+  scribe: { replace: [], append: HANDOFF },
+  breaker: { replace: [], append: HANDOFF },
+  sentinel: { replace: [], append: HANDOFF },
+  witness: { replace: [], append: HANDOFF },
   assayer: {
     replace: [],
     append: [
@@ -60,6 +74,8 @@ const ROLE_TEXT = {
       '',
       '- Check the installed library code and types first.',
       '- If a finding still depends on external API behaviour, mark it unconfirmed and add one line before `totals:`: `VERIFY: <library> <version>: <question>`, without project code or names.',
+      '',
+      ...HANDOFF,
     ],
   },
 };

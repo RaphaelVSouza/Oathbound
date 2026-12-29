@@ -169,6 +169,56 @@ Every entry has `time` and `kind`. No prompts, paths or message content are reco
 | `alert` | `reason` (`call`, `idle`, `job` or `loop`), `session`, `parent`, `agent` |
 | `loop-refused` | `session`, `agent`, `tool` |
 
+## Subagent context rules
+
+Rules that keep `oathbound-*` subagent contexts small ([ADR-0032](../adr/0032-opencode-subagent-context-rules.md)). They are on by default.
+
+- **Handoff notice:** when a subagent's context reaches its limit, it is told to finish if nearly done, otherwise to complete the current item and reply with a `HANDOFF` report. The notice is advisory, given once and again only after a compaction.
+- **Stale follow-up:** a follow-up to an idle child is refused when the child holds more than `staleTokens` and has been idle longer than the cache lifetime. The parent is told to start a fresh subagent.
+- **Continuations:** `oathkeeper` is instructed to allow at most two per task, then ask you. This is instruction text and is not enforced.
+
+The limit is the `modelLimits` entry for the model if there is one. Otherwise it is 80,000 for Haiku 5.5, recognised by its model ID (or `noticeTokens` if lower), and `noticeTokens` for other models. It is never above `windowShare` of the model's context window. If your Haiku 5.5 model is not recognised, set it in `modelLimits`.
+
+Options, with their defaults:
+
+```jsonc
+{
+  "plugins": [
+    {
+      "package": "./plugins/oathbound",
+      "options": {
+        "contextRules": {
+          "noticeTokens": 150000,
+          "windowShare": 0.6,          // above 0, at most 1
+          "modelLimits": {},           // { "provider/model": tokens }
+          "staleTokens": 100000,
+          "cacheSeconds": 300,         // assumed prompt cache lifetime, not a measured provider value
+          "providerCacheSeconds": {}   // { "provider": seconds }
+        }
+      }
+    }
+  ]
+}
+```
+
+Set `"contextRules": false` to turn them off.
+
+Limits:
+
+- The notice depends on OpenCode's experimental `experimental.step` hook. A host that never calls it gives no notice.
+- The numbers are our judgement, to be tuned from the log.
+- Automatic compaction stays as the safety net.
+- If a follow-up cannot be checked, it goes through.
+
+The [agent log](#agent-log) also gets these entries from the context rules:
+
+| `kind` | Other fields |
+| --- | --- |
+| `step` | `session`, `agent`, `model`, `size`, `input`, `output`, `reasoning`, `cacheRead`, `cacheWrite` |
+| `notice` | `session`, `agent`, `size`, `limit` |
+| `handoff`, `notice-finished` | `session` (which one depends on whether the final text says `HANDOFF`) |
+| `stale-refused` | `session`, `parent`, `agent`, `size`, `idleSeconds` |
+
 ## Differences from Claude Code
 
 - Agent IDs are `oathbound-<role>`, not `oathbound:<role>`.

@@ -195,7 +195,7 @@ async function forgetDeletedSessions(ctx, budget, signal) {
   }
 }
 
-// The monitor is optional, and a failure in it costs nothing else.
+// The monitor and the context rules are optional, and a failure in one costs only that one.
 async function setupMonitor(ctx, disposers, openLog) {
   // Switched off, the module is not even loaded.
   if (ctx.options?.monitor === false) return;
@@ -208,6 +208,26 @@ async function setupMonitor(ctx, disposers, openLog) {
     disposers.push(monitor.listen());
   } catch (error) {
     console.error(`Oathbound: the monitor could not be set up (${error?.message ?? error}).`);
+  }
+}
+
+async function setupContextRules(ctx, disposers, openLog) {
+  // Switched off, the module is not even loaded.
+  if (ctx.options?.contextRules === false) return;
+  try {
+    const { createContextRules, readContextSettings } = await import('./context.js');
+    const options = readContextSettings(ctx.options);
+    const rules = createContextRules({ ctx, options, log: await openLog() });
+    await ctx.tool.hook('execute.before', rules.before);
+    disposers.push(rules.listen());
+    // A host without this experimental hook never calls it, or refuses it: no notice, and the rest still applies.
+    try {
+      await ctx.session.hook('experimental.step', rules.step);
+    } catch (error) {
+      console.error(`Oathbound: the handoff notice could not be set up (${error?.message ?? error}).`);
+    }
+  } catch (error) {
+    console.error(`Oathbound: the context rules could not be set up (${error?.message ?? error}).`);
   }
 }
 
@@ -269,7 +289,7 @@ export default {
       }
     };
 
-    // The page tool, the tool filter, the monitor and routes go last, so that no failure in them can cost the guard, agents or skills.
+    // The page tool, the tool filter, the agent rules and routes go last, so that no failure in them can cost the guard, agents or skills.
     try {
       const { createBudget, createPageTool } = await import('./page.js');
       const budget = createBudget();
@@ -310,6 +330,7 @@ export default {
     let log;
     const openLog = () => log ??= import('./agent-log.js').then(({ openAgentLog }) => openAgentLog(ctx.options));
     await setupMonitor(ctx, disposers, openLog);
+    await setupContextRules(ctx, disposers, openLog);
 
     try {
       const router = ctx.options?.routes === undefined ? null : createRouter({ routes: ctx.options.routes });
