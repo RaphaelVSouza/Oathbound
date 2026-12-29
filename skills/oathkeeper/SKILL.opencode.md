@@ -27,7 +27,7 @@ Delegate only for a stated reason: genuinely independent scope, a concrete need 
 - New, unrelated work always gets a fresh subagent.
 - A subagent told to hand off replies with `HANDOFF`: check it against the code, then start a fresh subagent for what remains.
 - At most two continuations per task (they do not count against the CAP); then ask the user.
-- If a follow-up is refused as stale, start fresh from that agent's last report and the code.
+- If a follow-up is refused (stale, or already handed off), start fresh from that agent's last report and the code.
 - Send long command output to a file and read only the relevant part; say so in delegation prompts.
 
 ## Approvals and verification

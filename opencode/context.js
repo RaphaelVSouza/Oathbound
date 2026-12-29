@@ -49,12 +49,17 @@ function configuredLimit(modelLimits, names) {
   return modelLimits[best];
 }
 
+const hasText = (message) => message.type === 'assistant' && message.content?.some((part) => part.type === 'text' && part.text) === true;
+const saysHandoff = (message) => message?.content?.some((part) => part.type === 'text' && /\bHANDOFF\b/.test(part.text)) === true;
+
 // What the model currently holds: everything since the last completed compaction.
 function measure(messages) {
   const cut = messages.findLastIndex((m) => m.type === 'compaction' && (m.status ?? 'completed') === 'completed');
   const live = messages.slice(cut + 1);
   const last = live.findLast((m) => m.type === 'assistant' && total(m.tokens) > 0);
-  return { last, size: total(last?.tokens), noticed: live.some((m) => m.type === 'synthetic' && m.metadata?.source === SOURCE) };
+  const notice = live.findLastIndex((m) => m.type === 'synthetic' && m.metadata?.source === SOURCE);
+  const answer = live.findLastIndex(hasText);
+  return { last, size: total(last?.tokens), noticed: notice >= 0, handedOff: notice >= 0 && answer > notice && saysHandoff(live[answer]) };
 }
 
 /**
@@ -63,7 +68,8 @@ function measure(messages) {
  * - `step`: for the session `experimental.step` hook. Adds one handoff notice when the context reaches the limit, and
  *   again only after it shrank (a compaction). Never throws.
  * - `before`: for `execute.before`. Throws, which refuses the call, only for a `subagent` follow-up from the parent to
- *   an idle child above `staleTokens` whose prompt cache has expired. Any failure to tell lets the call through.
+ *   an idle child that either answered the handoff notice with `HANDOFF` (no compaction since), or is above
+ *   `staleTokens` with an expired prompt cache. Any failure to tell lets the call through.
  * - `handle` / `listen`: record token use and handoffs from server events; `listen` returns the function that stops it.
  *
  * `step` and `before` give up after a few seconds: the step goes on without a notice and the call goes through.
@@ -134,13 +140,14 @@ export function createContextRules({ ctx, options, log = () => {}, now = Date.no
     }
   }
 
-  async function stale(event) {
+  async function refusal(event) {
     const { sessionID } = event.input;
     const info = await ctx.session.get({ sessionID });
     // Another session's child is refused by OpenCode itself; a running child is not idle.
     if (!child(info) || info.parentID !== event.sessionID) return null;
     if (info.time?.busy && !(info.time.idle >= info.time.busy)) return null;
-    const { last, size } = measure(await ctx.session.context({ sessionID }));
+    const { last, size, handedOff } = measure(await ctx.session.context({ sessionID }));
+    if (handedOff) return { handedOff, agent: info.agent, size };
     if (size <= options.staleTokens) return null;
     const at = last.time?.streamed ?? last.time?.completed ?? last.time?.created;
     const lifetime = (options.providerCacheSeconds[last.model?.providerID] ?? options.cacheSeconds) * 1000;
@@ -152,11 +159,15 @@ export function createContextRules({ ctx, options, log = () => {}, now = Date.no
     if (event.tool !== 'subagent' || !event.input?.sessionID) return;
     let found;
     try {
-      found = await deadline(stale(event));
+      found = await deadline(refusal(event));
     } catch (error) {
       report('the follow-up check', error);
     }
     if (!found) return;
+    if (found.handedOff) {
+      log({ kind: 'handoff-refused', session: event.input.sessionID, parent: event.sessionID, agent: found.agent, size: found.size });
+      throw new Error(`Oathbound: follow-up refused. Session ${event.input.sessionID} already handed off. Instead, start a new ${found.agent} (omit sessionID), giving it that HANDOFF report and telling it to verify against the code.`);
+    }
     log({ kind: 'stale-refused', session: event.input.sessionID, parent: event.sessionID, agent: found.agent, size: found.size, idleSeconds: found.idle });
     throw new Error(`Oathbound: follow-up refused. Session ${event.input.sessionID} holds about ${found.size} tokens and has been idle for ${found.idle}s, so its prompt cache has expired. Instead, start a new ${found.agent} (omit sessionID), giving it that agent's last report and telling it to verify against the code.`);
   }
@@ -177,8 +188,7 @@ export function createContextRules({ ctx, options, log = () => {}, now = Date.no
   async function finish(sessionID) {
     if (!noticed.delete(sessionID)) return;
     const { last } = measure(await ctx.session.context({ sessionID }));
-    const found = last?.content?.some((part) => part.type === 'text' && /\bHANDOFF\b/.test(part.text)) === true;
-    log({ kind: found ? 'handoff' : 'notice-finished', session: sessionID });
+    log({ kind: saysHandoff(last) ? 'handoff' : 'notice-finished', session: sessionID });
   }
 
   function handle(event) {
