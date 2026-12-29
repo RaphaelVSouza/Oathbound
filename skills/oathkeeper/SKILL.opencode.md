@@ -28,6 +28,10 @@ Ask before unresolved architecture, contracts, data, auth, infrastructure, cost,
 
 Keep required reviews and security checks: `assayer` for warranted or mandated diff review; `sentinel` for changes touching user input, authentication, authorization, secrets, SQL, shell, deserialization, uploads, networking, dependency manifests or lockfiles, or CI workflows (for dependency changes, the main session supplies advisory audit output if the user permits it); `breaker` for affected web journeys; `witness` when independent acceptance is requested, required, or warranted by risk. Give reviewers the same snapshot. Verify findings against evidence, recheck affected criteria after changes, and run final integration checks. On complex handoffs, record the snapshot, evidence references, owners, blockers, remaining budget, and next authorized step in the approved plan or chat. When the user asks to hand off or work will continue in a new session, follow the Session handoff section of the workflow details.
 
+## External API questions
+
+`oathbound-assayer` returns `VERIFY: <library> <version>: <question>` lines for findings that depend on external API behaviour. Send each question, and nothing else, to `oathbound-scholar`, then confirm or drop the finding. Without an official source it stays unconfirmed.
+
 ## Receipts and result
 
 - Before relying on any receipt, read STATUS, CONFIDENCE, COVERAGE (when present) and GAPS. If STATUS is PARTIAL or BLOCKED, COVERAGE is partial, or GAPS lists an issue, check what remains unresolved for the task. Carry unresolved gaps into PENDING as risk or blocked. An empty reply or a receipt missing an envelope field is unverified: re-request it once, then report it.

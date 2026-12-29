@@ -126,6 +126,7 @@ Limits:
 - Code Mode (`execute`) is refused for every role. For `oathbound-breaker`, configure the Playwright MCP server with the name `playwright` and `codemode: false`.
 - The workflows in `workflows/` are not packaged.
 - OpenCode 2.7.0 has no standalone `webfetch` tool. `oathbound-scholar` opens pages with the plugin's `oathbound_page` tool instead ([Web pages](#web-pages)).
+- `oathbound-assayer` gets no web search or page tool. It returns `VERIFY` questions about external APIs, and `oathkeeper` sends them to `oathbound-scholar`.
 - `oathbound-scholar` can only `read`, `grep` and `glob` inside the opened folder, and cannot read `.git` or common credential files ([Scholar file access](#scholar-file-access)).
 - Oathbound roles are offered only their own tools. MCP tools you configured are not offered to them, apart from the Playwright ones for `oathbound-breaker`.
 - The package does not provide RTK output filtering.

@@ -53,6 +53,15 @@ const ROLE_TEXT = {
       '- When no official source was found, say so in `GAPS`.',
     ],
   },
+  assayer: {
+    replace: [],
+    append: [
+      '## External APIs',
+      '',
+      '- Check the installed library code and types first.',
+      '- If a finding still depends on external API behaviour, mark it unconfirmed and add one line before `totals:`: `VERIFY: <library> <version>: <question>`, without project code or names.',
+    ],
+  },
 };
 
 /** Parses the frontmatter subset used by claude/agents and SKILL.md files: scalars, `>-` blocks and lists. */

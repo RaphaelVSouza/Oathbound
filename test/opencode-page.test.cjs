@@ -500,14 +500,17 @@ test('each role is denied, and not offered, the tools it cannot use', async () =
   assert.equal(offered('constructor').length, 10);
 });
 
-test('only OpenCode role text names the page tool', () => {
+test('only OpenCode role text names the page tool and the VERIFY hand-off', () => {
   const read = (name) => fs.readFileSync(path.join(ROOT, 'claude', 'agents', `${name}.md`), 'utf8');
   const scholar = convertAgent(read('scholar'), 'scholar.md').markdown;
   assert.match(scholar, /WebFetch is `oathbound_page`/);
   assert.doesNotMatch(scholar.replace('WebFetch is `oathbound_page`', ''), /WebFetch|`webfetch`/);
   assert.match(scholar, /package registry/);
   assert.match(scholar, /Never put project code/);
+  const assayer = convertAgent(read('assayer'), 'assayer.md').markdown;
+  assert.match(assayer, /VERIFY: <library> <version>: <question>/);
   for (const name of ['assayer', 'smith', 'scout']) assert.doesNotMatch(convertAgent(read(name), name).markdown, /WebFetch|webfetch`|oathbound_page/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'skills/oathkeeper/SKILL.opencode.md'), 'utf8'), /VERIFY:.*oathbound-scholar/);
   assert.doesNotMatch(read('scholar'), /oathbound_page/);
 });
 
