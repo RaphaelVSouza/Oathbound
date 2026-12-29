@@ -36,6 +36,15 @@ Chosen option: one self-contained plugin directory, built by an `opencode` write
 - Audit records go to `~/.oathbound/state` unless `AGENT_AUDIT_DIR` is set. The binary labels them as plugin records.
 - Models are inherited from the parent session unless the plugin option `models` maps a tier or an agent ID to `provider/model#variant`.
 - The installer supports `--runner opencode` only when named. `all` does not include it.
+- The plugin option `routes` is one named table of `{ model, use }`. The main agent chooses a name through an optional `route` field that the plugin adds to OpenCode's `subagent` tool, and the plugin swaps it for the model before the call runs. Without `routes`, the tool is unchanged.
+
+Rejected alternatives for choosing a model per delegation:
+
+| Alternative | Why rejected |
+| --- | --- |
+| One agent per model | Too many agents. |
+| Community plugins | They ship their own agents, only do provider fallback, or set one model for all subagents. |
+| A classifier on each turn | Extra cost and latency before there is evidence it is needed. |
 
 ### Consequences
 
@@ -44,10 +53,15 @@ Chosen option: one self-contained plugin directory, built by an `opencode` write
 - **Bad:** The guard fails open on infrastructure errors, and the warning goes to the OpenCode server process rather than to the conversation. _Mitigation:_ not addressed here; failing closed is a separate decision.
 - **Bad:** The plugin API may change between OpenCode releases. _Mitigation:_ repeat the smoke test below on each upgrade.
 - **Neutral:** The main session is not guarded, as with the Claude plugin, whose guard applies to `oathbound:` agents.
+- **Bad:** Routes depend on plugin APIs with no stability promise. _Mitigation:_ the plugin warns if the tool update did not apply.
+- **Bad:** Code Mode `agent()` calls do not go through the `subagent` tool, so routes do not apply to them. This comes from reading the source and was not tested.
+- **Neutral:** The quality of the route choice depends on the main agent.
 
 ### Confirmation
 
 `test/opencode.test.cjs` covers conversion, the package, the guard adapter and the installer. A manual smoke test on OpenCode 2.7.0 and Windows used an isolated configuration directory and a local scripted model provider: the eight agents were listed, `git push` from `oathbound-smith` was refused both directly and as a launched subagent, `read` without `limit` from `oathbound-scout` was refused, and existing user skill and agent definitions were kept. Linux, macOS and Playwright MCP tool names were not tested.
+
+For routes, `test/opencode.test.cjs` has unit tests, and OpenCode 2.7.0 on Windows was run with a local scripted model provider for these cases: a routed call, an unknown route, three calls in one message, no route, a route combined with `model`, a follow-up, an unavailable model and a malformed table. Real models were then tried once each: four routed calls in one message ran on DeepSeek Flash, Haiku, Sonnet and Opus according to the child session records. In three delegations without a named route, GPT-6.2 Sol chose `cheap` for a rename and `deep` for a concurrency analysis, and left out the route for a small feature, which ran on the agent's default. Three samples do not establish how reliable that choice is.
 
 ## References
 

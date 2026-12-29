@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Adds an experimental OpenCode plugin with namespaced `oathbound-<role>` agents, skills and the native guard. It is opt-in: install it with `--runner opencode`, which `all` does not include ([ADR-0029](docs/adr/0029-opencode-plugin-port.md)).
+- Adds named model routes to the OpenCode plugin: the `routes` option gives the `subagent` tool an optional `route` field that selects the requested model per delegation ([usage](docs/opencode/README.md#model-routes)).
 - Adds the `chaos-engineering`, `make-guidelines` and `tdd` skills. The first two run on explicit invocation only and are adapted from [ship-it](https://github.com/samsantosb/ship-it) (MIT), with the notice inside each skill folder.
 - `create-spec` asks to reuse existing structures, map criteria to checks and slice larger work; `grill-me` keeps unanswered decisions open; `test-strategy` covers access, hostile input and precision cases.
 - Adds the `receiving-review`, `variant-analysis` and `observability` skills. `receiving-review` is adapted from [superpowers](https://github.com/obra/superpowers) and `observability` from [agent-skills](https://github.com/addyosmani/agent-skills) (both MIT), with the notice inside each skill folder.

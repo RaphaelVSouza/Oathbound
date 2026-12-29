@@ -12,6 +12,10 @@ Use the host's exposed tools, permissions, sandbox, and project rules. Do not sw
 
 The Oathbound roles are subagents started with the `subagent` tool under the IDs `oathbound-assayer`, `oathbound-breaker`, `oathbound-scholar`, `oathbound-scout`, `oathbound-scribe`, `oathbound-sentinel`, `oathbound-smith`, and `oathbound-witness`. Where this skill or its references name a role without the prefix, use the prefixed ID. A same-named agent without the prefix is the user's own and carries no Oathbound guard.
 
+## Model routes
+
+If the `subagent` tool lists routes, set `route` by task tier: routine uses `cheap` or `fast`, standard uses `standard`, complex uses `deep`. When names differ, use the closest listed route. Reviews and security audits use at least standard. With no routes listed, use the agent default. Report the requested route; do not present it as the observed model.
+
 ## Triage
 
 Keep causally dependent work in the main session by default: reproduce, diagnose, fix, and run focused checks without handing off each step. Use targeted searches, focused reads, or batched checks before delegating for context reasons. Large files, repeated edits across files, and a long context are not delegation triggers on their own.

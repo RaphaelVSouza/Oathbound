@@ -205,3 +205,296 @@ test('installer refuses a plugin directory it did not install, and all does not 
   install({ runner: 'all', project: other, homeDir: tmp(t) });
   assert.equal(fs.existsSync(path.join(other, '.opencode')), false);
 });
+
+const ROUTES = {
+  cheap: { model: 'mock/route-c', use: 'mechanical edits and lookups' },
+  fast: { model: 'mock/route-a', use: 'small, well specified changes' },
+  standard: { model: 'mock/route-s#high', use: 'ordinary implementation work' },
+  deep: { model: 'mock/route-b', use: 'architecture and hard debugging' },
+};
+
+// Stands in for the Effect schema of the built-in tool: only mapFields and annotate are used.
+function schema(fields) {
+  return { fields, mapFields: (map) => schema(map(fields)) };
+}
+
+function subagentTool() {
+  const field = (meta) => ({ meta, annotate: (extra) => field({ ...meta, ...extra }) });
+  const input = schema({
+    agent: field({ optional: false, description: 'agent' }),
+    model: field({ optional: true, description: 'model' }),
+  });
+  return { id: 'subagent', description: 'Spawns an agent.', input };
+}
+
+function toolEditor(tools) {
+  return {
+    get: (id) => tools.get(id),
+    update: (id, update) => {
+      if (!tools.has(id)) return;
+      const draft = { ...tools.get(id) };
+      update(draft);
+      tools.set(id, draft);
+    },
+  };
+}
+
+const callEvent = (input, id = 'c1', extra = {}) => ({
+  tool: 'subagent', agent: 'build', sessionID: 's', messageID: 'm', id, input, ...extra,
+});
+const completed = (event, content = [{ type: 'text', text: 'running' }]) => ({
+  ...event, status: 'completed', result: { content, output: { sessionID: 'ses_1' }, metadata: { a: 1 } },
+});
+
+async function router(routes = ROUTES) {
+  const { createRouter } = await load('index.js');
+  const warnings = [];
+  return { router: createRouter({ routes, warn: (message) => warnings.push(message) }), warnings };
+}
+
+test('routes add an optional route field and a compact list to the subagent tool', async () => {
+  const { router: subject, warnings } = await router();
+  const original = subagentTool();
+  const tools = new Map([['subagent', original]]);
+  subject.transform(toolEditor(tools));
+  const tool = tools.get('subagent');
+  subject.verify([tool]);
+
+  assert.deepEqual(Object.keys(tool.input.fields), ['agent', 'model', 'route']);
+  assert.notEqual(tool.input, original.input);
+  assert.deepEqual(Object.keys(original.input.fields), ['agent', 'model']);
+  const { route, model } = tool.input.fields;
+  assert.equal(route.meta.optional, true);
+  assert.match(route.meta.description, /Model route name/);
+  assert.equal(model, original.input.fields.model);
+  assert.deepEqual(model.meta, { optional: true, description: 'model' });
+  assert.equal(tool.description.startsWith('Spawns an agent.\n\n'), true);
+  assert.match(tool.description, /by task difficulty; omit it for the agent's default model/);
+  for (const [name, { use, model }] of Object.entries(ROUTES)) {
+    assert.equal(tool.description.includes(`- ${name}: ${use}`), true);
+    assert.equal(tool.description.includes(model), false);
+  }
+  assert.deepEqual(warnings, []);
+});
+
+test('a known route becomes the model on a copy of the input, for any subagent', async () => {
+  const { router: subject } = await router();
+  const input = { agent: 'general', prompt: 'p', route: 'standard', model: '' };
+  const event = callEvent(input);
+  subject.before(event);
+  assert.deepEqual(event.input, { agent: 'general', prompt: 'p', model: 'mock/route-s#high' });
+  assert.equal(input.route, 'standard');
+
+  const followUp = callEvent({ agent: 'worker', sessionID: 'ses_1', route: 'deep' });
+  subject.before(followUp);
+  assert.deepEqual(followUp.input, { agent: 'worker', sessionID: 'ses_1', model: 'mock/route-b' });
+
+  const other = callEvent({ route: 'nope' }, 'c2', { tool: 'shell' });
+  subject.before(other);
+  assert.deepEqual(other.input, { route: 'nope' });
+});
+
+test('unknown, non-string and ambiguous routes are refused', async () => {
+  const { router: subject } = await router();
+  for (const route of ['nope', 'constructor', '__proto__', 'toString']) {
+    assert.throws(() => subject.before(callEvent({ route })), /unknown route.*Valid routes: cheap, fast, standard, deep\./);
+  }
+  for (const route of [1, false, {}, ['fast']]) {
+    assert.throws(() => subject.before(callEvent({ route })), /"route" must be a string/);
+  }
+  assert.throws(() => subject.before(callEvent({ route: 'fast', model: 'a/b' })), /ambiguous/);
+});
+
+test('a missing or empty route leaves the call alone and never keeps an empty field', async () => {
+  const { router: subject } = await router();
+  for (const route of ['', null, undefined]) {
+    const event = callEvent({ agent: 'worker', sessionID: 'ses_1', route });
+    subject.before(event);
+    assert.deepEqual(event.input, { agent: 'worker', sessionID: 'ses_1' });
+    const after = completed(event);
+    subject.after(after);
+    assert.equal(after.result.content.length, 1);
+  }
+  const input = { agent: 'worker', model: 'a/b' };
+  const event = callEvent(input);
+  subject.before(event);
+  assert.equal(event.input, input);
+});
+
+test('concurrent routed calls report their own requested model once and clean up on error', async () => {
+  const { router: subject } = await router();
+  const events = ['fast', 'deep', 'cheap'].map((route, index) => {
+    const event = callEvent({ agent: 'worker', route }, `c${index}`);
+    subject.before(event);
+    return event;
+  });
+  const results = [...events].reverse().map((event) => {
+    const after = completed(event);
+    subject.after(after);
+    return after.result;
+  });
+  assert.deepEqual(results.map((result) => result.content[1].text), [
+    'Route "cheap": requested model mock/route-c.',
+    'Route "deep": requested model mock/route-b.',
+    'Route "fast": requested model mock/route-a.',
+  ]);
+  assert.deepEqual(results[0].content[0], { type: 'text', text: 'running' });
+  assert.deepEqual(results[0].output, { sessionID: 'ses_1' });
+  assert.deepEqual(results[0].metadata, { a: 1 });
+
+  const repeat = completed(events[0]);
+  subject.after(repeat);
+  assert.equal(repeat.result.content.length, 1);
+
+  const failing = callEvent({ route: 'fast' }, 'c9');
+  subject.before(failing);
+  subject.after({ ...failing, status: 'error', error: new Error('x') });
+  const late = completed(failing);
+  subject.after(late);
+  assert.equal(late.result.content.length, 1);
+
+  const text = callEvent({ route: 'fast' }, 'c10');
+  subject.before(text);
+  const after = completed(text, 'plain');
+  subject.after(after);
+  assert.deepEqual(after.result.content[0], { type: 'text', text: 'plain' });
+});
+
+test('an update OpenCode does not apply is warned about once and never throws', async () => {
+  const cases = {
+    'no subagent tool': [new Map(), () => [], /no subagent tool/],
+    'no mapFields': [new Map([['subagent', { ...subagentTool(), input: {} }]]), (tools) => [...tools.values()], /could not be extended/],
+    'rejected update': [new Map([['subagent', subagentTool()]]), () => [subagentTool()], /kept the original/],
+  };
+  for (const [name, [tools, listed, reason]] of Object.entries(cases)) {
+    const { router: subject, warnings } = await router();
+    subject.transform(toolEditor(tools));
+    subject.verify(listed(tools));
+    subject.transform(toolEditor(tools));
+    subject.verify(listed(tools));
+    assert.equal(warnings.length, 1, name);
+    assert.match(warnings[0], /model routes are inactive/, name);
+    assert.match(warnings[0], reason, name);
+  }
+});
+
+// The default export reads the files the build places beside it, so stage a minimal copy of them.
+async function setupPlugin(t, options, { tools = new Map([['subagent', subagentTool()]]), toolDomain = {} } = {}) {
+  const dir = tmp(t);
+  for (const file of ['index.js', 'guard.js']) fs.copyFileSync(path.join(ROOT, 'opencode', file), path.join(dir, file));
+  fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
+  fs.writeFileSync(path.join(dir, 'policy.json'), JSON.stringify({
+    binary: 'absent',
+    agents: { 'oathbound-x': { guardType: 'oathbound:x', tier: 'haiku', tools: ['read'] } },
+    skills: [{ id: 'sk' }],
+  }));
+  fs.mkdirSync(path.join(dir, 'agents'));
+  fs.writeFileSync(path.join(dir, 'agents', 'oathbound-x.md'), '---\ndescription: "d"\nmode: subagent\npermissions: []\n---\nbody\n');
+  fs.mkdirSync(path.join(dir, 'skills', 'sk'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'skills', 'sk', 'SKILL.md'), 'skill body');
+
+  const errors = [];
+  t.mock.method(console, 'error', (message) => errors.push(message));
+  const seen = { hooks: [], transforms: 0, agents: [], skills: [] };
+  const ctx = {
+    options,
+    tool: {
+      hook: async (name, handler) => seen.hooks.push([name, handler]),
+      transform: async (callback) => { seen.transforms += 1; callback(toolEditor(tools)); },
+      list: async () => [...tools.values()],
+      ...toolDomain,
+    },
+    agent: {
+      transform: async (callback) => callback({ get: () => undefined, update: (id) => seen.agents.push(id) && undefined }),
+    },
+    skill: { transform: async (callback) => callback({ get: () => undefined, add: (skill) => seen.skills.push(skill.id) }) },
+  };
+  const { default: plugin } = await import(pathToFileURL(path.join(dir, 'index.js')).href);
+  await plugin.setup(ctx);
+  return { seen, tools, errors: errors.filter((message) => !/guard binary missing/.test(message)) };
+}
+
+test('setup without routes registers only the guard', async (t) => {
+  const { seen, errors } = await setupPlugin(t, {});
+  assert.deepEqual(seen.hooks.map(([name]) => name), ['execute.before']);
+  assert.equal(seen.transforms, 0);
+  assert.deepEqual(seen.agents, ['oathbound-x']);
+  assert.deepEqual(seen.skills, ['sk']);
+  assert.deepEqual(errors, []);
+});
+
+test('setup with routes registers routing after the guard, which still runs first', async (t) => {
+  const { seen, tools, errors } = await setupPlugin(t, { routes: ROUTES });
+  assert.deepEqual(seen.hooks.map(([name]) => name), ['execute.before', 'execute.before', 'execute.after']);
+  assert.equal(seen.transforms, 1);
+  assert.equal(Object.hasOwn(tools.get('subagent').input.fields, 'route'), true);
+  assert.deepEqual(errors, []);
+  const guard = seen.hooks[0][1];
+  await assert.rejects(guard({ tool: 'subagent', agent: 'oathbound-x', input: { route: 'fast' } }), /not available/);
+});
+
+test('setup warns when the subagent tool is missing', async (t) => {
+  const { errors } = await setupPlugin(t, { routes: ROUTES }, { tools: new Map() });
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /inactive, there is no subagent tool/);
+});
+
+test('a failure while setting up routes keeps the guard, agents and skills', async (t) => {
+  const hooks = [];
+  const failingAfter = async (name, handler) => {
+    if (name === 'execute.after') throw new Error('no after hook');
+    hooks.push([name, handler]);
+  };
+  const cases = [
+    ['list rejects', { list: async () => { throw new Error('boom'); } }, null],
+    ['list resolves to a non-array', { list: async () => ({ data: [] }) }, null],
+    ['list is missing', { list: undefined }, null],
+    ['transform is missing', { transform: undefined }, /could not be set up/],
+    ['a hook registration throws', { hook: failingAfter }, /could not be set up \(no after hook\)/],
+  ];
+  for (const [name, toolDomain, reason] of cases) {
+    await t.test(name, async (t) => {
+      const { seen, errors } = await setupPlugin(t, { routes: ROUTES }, { toolDomain });
+      if (reason) {
+        assert.equal(errors.length, 1);
+        assert.match(errors[0], reason);
+      } else {
+        assert.deepEqual(errors, []);
+      }
+      const guard = toolDomain.hook ? hooks[0][1] : seen.hooks[0][1];
+      await assert.rejects(guard({ tool: 'write', agent: 'oathbound-x', input: {} }), /not available/);
+      assert.deepEqual(seen.agents, ['oathbound-x']);
+      assert.deepEqual(seen.skills, ['sk']);
+    });
+  }
+});
+
+test('malformed routes disable routing with one error while agents, skills and the guard load', async (t) => {
+  const ok = { model: 'a/b', use: 'u' };
+  const table = [
+    [null, /must be an object/],
+    ['fast', /must be an object/],
+    [[ok], /must be an object/],
+    [{}, /is empty/],
+    [{ ' ': ok }, /name is blank/],
+    [{ fast: 'a/b' }, /must be an object with/],
+    [{ fast: { use: 'u' } }, /needs a "model"/],
+    [{ fast: { model: 5, use: 'u' } }, /needs a "model"/],
+    [{ fast: { model: 'nomodel', use: 'u' } }, /invalid model "nomodel"/],
+    [{ fast: { model: 'a/b' } }, /needs a "use"/],
+    [{ fast: { model: 'a/b', use: 3 } }, /needs a "use"/],
+    [{ good: ok, bad: { model: 'a/b', use: ' ' } }, /needs a "use"/],
+  ];
+  for (const [routes, reason] of table) {
+    await t.test(JSON.stringify(routes), async (t) => {
+      const { seen, errors } = await setupPlugin(t, { routes });
+      assert.equal(errors.length, 1);
+      assert.match(errors[0], reason);
+      assert.match(errors[0], /Model routes are disabled/);
+      assert.deepEqual(seen.hooks.map(([name]) => name), ['execute.before']);
+      assert.equal(seen.transforms, 0);
+      assert.deepEqual(seen.agents, ['oathbound-x']);
+      assert.deepEqual(seen.skills, ['sk']);
+    });
+  }
+});
