@@ -41,8 +41,12 @@ What problem is being solved, why now, and the concrete outcome expected (2 to 4
 
 ## Acceptance Criteria
 
-- [ ] [Closed, testable criterion 1]
-- [ ] [Closed, testable criterion 2]
+- [ ] [Closed, testable criterion 1] (proven by: [test or check])
+- [ ] [Closed, testable criterion 2] (proven by: [test or check])
+
+## Delivery Slices <!-- remove when delivered in one step -->
+
+1. [Independently verifiable increment] (validation: [command or check])
 
 ## Open Decisions <!-- remove when empty -->
 
