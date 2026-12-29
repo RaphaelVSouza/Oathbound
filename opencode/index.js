@@ -179,6 +179,19 @@ export default {
     const binary = join(root, 'native', 'bin', policy.binary);
     if (!existsSync(binary)) console.error(`Oathbound guard binary missing: ${binary}. Shell and read calls will not be checked.`);
 
+    // Before the tool guard, so that a path it refuses never reaches the file system.
+    try {
+      const { createSecretGuard } = await import('./secrets.js');
+      const secrets = createSecretGuard({ directory: ctx.location?.directory });
+      await ctx.tool.hook('execute.before', secrets.before);
+      await ctx.tool.hook('execute.after', secrets.after);
+    } catch (error) {
+      console.error(`Oathbound: the secret guard could not be set up (${error?.message ?? error}). oathbound-scholar cannot read, grep or glob.`);
+      await ctx.tool.hook('execute.before', (event) => {
+        if (event.agent !== 'oathbound-scholar' || !['read', 'grep', 'glob'].includes(event.tool)) return;
+        throw new Error('Oathbound: file access cannot be checked, so read, grep and glob are not available.');
+      });
+    }
     await ctx.tool.hook('execute.before', createToolGuard({ agents: policy.agents, binary, directory: ctx.location?.directory }));
 
     const models = ctx.options?.models ?? {};

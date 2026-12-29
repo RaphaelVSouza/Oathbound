@@ -79,10 +79,28 @@ Code Mode `agent()` calls do not go through the `subagent` tool, so routes do no
 
 The plugin writes route warnings with `console.error`. In testing they did not show up in `opencode run` output or its log files, so you may never see them. To check that routing is active, make a routed call and look for the `Route "<name>": requested model ...` line in its result.
 
+## Scholar file access
+
+`read`, `grep` and `glob` of `oathbound-scholar` only reach the folder opened in OpenCode, checked as written and after following links. When that cannot be established, the call is refused.
+
+- Opened in a repository subfolder, files above it (such as a hoisted `node_modules`) are unreachable. If you open a drive root or your home directory, that is the boundary.
+- Also refused: network (UNC) paths, `skill://` and `machine:` addresses, `~` and file patterns that point outward. OpenCode's saved full tool-output files are refused when they lie outside the opened folder.
+- Your allow rules, including `external_directory`, do not widen this.
+- Files named `.env`, `.env.*`, `.npmrc`, `.envrc`, `.dev.vars` or `.dev.vars.*` are not available to `read` or `grep`, except the `.example`, `.sample` and `.template` variants of `.env` and `.dev.vars`. A `glob` can still list their names.
+- `.git`, as a directory or a file, and everything under it is not available to `read`, `grep` or `glob`. `.github`, `.gitignore`, `.gitattributes` and `.gitmodules` stay readable.
+- The check goes by name: credentials in a file with any other name, including copies of the files above, stay readable.
+- Hard links inside the project, and a link swapped between the check and the read, are not covered.
+
+Two OpenCode behaviours are outside the plugin's control:
+
+- In projects without version control, OpenCode may later resolve paths named in refused calls. In 2.7.0, a refused UNC read made the subagent session fail at that point.
+- With a non-default `tool_output.max_bytes`, a filtered `grep` result that is too long is cut in OpenCode's generic format.
+
 ## Differences from Claude Code
 
 - Agent IDs are `oathbound-<role>`, not `oathbound:<role>`.
 - Code Mode (`execute`) is refused for every role. For `oathbound-breaker`, configure the Playwright MCP server with the name `playwright` and `codemode: false`.
 - The workflows in `workflows/` are not packaged.
 - OpenCode 2.7.0 offers no `webfetch` tool to these roles: page fetching is part of Code Mode, which they are refused. `oathbound-scholar` can search the web but cannot open a page.
+- `oathbound-scholar` can only `read`, `grep` and `glob` inside the opened folder, and cannot read `.git` or common credential files ([Scholar file access](#scholar-file-access)).
 - The package does not provide RTK output filtering.
