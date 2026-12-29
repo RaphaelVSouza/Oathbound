@@ -76,13 +76,14 @@ function findNativeHookBinary(sourceRoot = source) {
   );
 }
 
-function createPackageContext(out) {
-  const version = fs.readFileSync(path.join(source, 'VERSION'), 'utf8').trim();
-  const readJson = (relPath) => JSON.parse(fs.readFileSync(path.join(source, relPath), 'utf8'));
+function createPackageContext(out, sourceRoot = source) {
+  const version = fs.readFileSync(path.join(sourceRoot, 'VERSION'), 'utf8').trim();
+  const readJson = (relPath) => JSON.parse(fs.readFileSync(path.join(sourceRoot, relPath), 'utf8'));
   return {
     out,
+    sourceRoot,
     version,
-    copy: (from, to) => fs.cpSync(path.join(source, from), path.join(out, to), { recursive: true, errorOnExist: true, force: false }),
+    copy: (from, to) => fs.cpSync(path.join(sourceRoot, from), path.join(out, to), { recursive: true, errorOnExist: true, force: false }),
     write: (file, value) => {
       const full = path.join(out, file);
       fs.mkdirSync(path.dirname(full), { recursive: true });
@@ -109,11 +110,17 @@ function writeClaudePackage(ctx, nativeBin, options) {
   copy('workflows', 'workflows');
   copy('claude/hooks', 'claude/hooks');
   copy('hooks', 'hooks');
+  copyNativeBinary(out, nativeBin);
+}
+
+function copyNativeBinary(out, nativeBin) {
   // Name from the source binary, not the build host, so cross-built targets keep the right suffix.
-  const nativeDest = path.join(out, 'native', 'bin', path.extname(nativeBin).toLowerCase() === '.exe' ? 'oathbound-hook.exe' : 'oathbound-hook');
+  const name = path.extname(nativeBin).toLowerCase() === '.exe' ? 'oathbound-hook.exe' : 'oathbound-hook';
+  const nativeDest = path.join(out, 'native', 'bin', name);
   fs.mkdirSync(path.dirname(nativeDest), { recursive: true });
   fs.copyFileSync(nativeBin, nativeDest);
   fs.chmodSync(nativeDest, 0o755);
+  return name;
 }
 
 function writeAgyPackage(ctx, _input, options) {
@@ -156,6 +163,30 @@ function writeHermesPackage(ctx, _input, options) {
   copySkillsForRunner('hermes', path.join(out, 'skills'), source, options);
 }
 
+function writeOpencodePackage(ctx, nativeBin, options) {
+  const { out, sourceRoot, version, copy, write } = ctx;
+  const { convertAgent, describeSkills } = require('./opencode-package.cjs');
+  copySkillsForRunner('opencode', path.join(out, 'skills'), sourceRoot, options);
+  write('package.json', { name: 'oathbound', version, type: 'module', private: true, exports: { '.': './index.js' } });
+  copy('opencode/index.js', 'index.js');
+  copy('opencode/guard.js', 'guard.js');
+  const agents = {};
+  const agentsSrc = path.join(sourceRoot, 'claude', 'agents');
+  fs.mkdirSync(path.join(out, 'agents'));
+  for (const file of fs.readdirSync(agentsSrc).filter((name) => name.endsWith('.md')).sort()) {
+    const agent = convertAgent(fs.readFileSync(path.join(agentsSrc, file), 'utf8'), file);
+    fs.writeFileSync(path.join(out, 'agents', `${agent.id}.md`), agent.markdown, { flag: 'wx' });
+    agents[agent.id] = agent.policy;
+  }
+  const binary = copyNativeBinary(out, nativeBin);
+  write('policy.json', { binary, agents, skills: describeSkills(path.join(out, 'skills')) });
+}
+
+// Writes the package into an existing empty directory, which may be outside the repository (installer staging).
+function stageOpencodePackage(out, sourceRoot = source, options = {}) {
+  writeOpencodePackage(createPackageContext(out, sourceRoot), findNativeHookBinary(sourceRoot), options);
+}
+
 // Each host pairs its writer with an optional preflight. The preflight runs before the
 // destination exists; its result is the writer's second argument.
 const HOST_PACKAGES = new Map([
@@ -163,11 +194,12 @@ const HOST_PACKAGES = new Map([
   ['agy', { write: writeAgyPackage }],
   ['codex', { write: writeCodexPackage }],
   ['hermes', { write: writeHermesPackage }],
+  ['opencode', { preflight: () => findNativeHookBinary(), write: writeOpencodePackage }],
 ]);
 
 function buildPlugin(runner, destination, options = {}) {
   if (!HOST_PACKAGES.has(runner) || !destination) {
-    throw new Error('Usage: node tools/build-plugin.cjs <claude|agy|codex|hermes> <new-directory> [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--home <dir>]');
+    throw new Error('Usage: node tools/build-plugin.cjs <claude|agy|codex|hermes|opencode> <new-directory> [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--home <dir>]');
   }
   const out = path.resolve(destination);
   const parent = fs.realpathSync(path.dirname(out));
@@ -217,4 +249,4 @@ if (require.main === module) {
   }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }
-module.exports = { buildPlugin, findNativeHookBinary, copySkillsForRunner, RUNNER_EXCLUSIVE_SKILL_DIRS };
+module.exports = { buildPlugin, stageOpencodePackage, findNativeHookBinary, copySkillsForRunner, RUNNER_EXCLUSIVE_SKILL_DIRS };

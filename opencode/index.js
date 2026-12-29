@@ -1,0 +1,102 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runGuard } from './guard.js';
+
+const root = dirname(fileURLToPath(import.meta.url));
+const GUARDED = { shell: 'Bash', read: 'Read' };
+
+function body(markdown) {
+  return markdown.replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---\n/, '').trim();
+}
+
+// The build writes every frontmatter value except `mode` as JSON.
+function readAgent(file) {
+  const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  const fields = {};
+  for (const line of text.match(/^---\n([\s\S]*?)\n---\n/)[1].split('\n')) {
+    const at = line.indexOf(': ');
+    const key = line.slice(0, at);
+    const value = line.slice(at + 2);
+    fields[key] = key === 'mode' ? value : JSON.parse(value);
+  }
+  return { ...fields, system: body(text) };
+}
+
+/** Parses `provider/model[#variant]`; throws on any other shape. */
+export function parseModel(reference) {
+  const match = /^([^/#]+)\/([^#]+)(?:#([^#]+))?$/.exec(String(reference));
+  if (!match) throw new Error(`Oathbound: invalid model "${reference}", expected provider/model[#variant].`);
+  return { providerID: match[1], id: match[2], ...(match[3] ? { variant: match[3] } : {}) };
+}
+
+function isAllowed(tools, tool) {
+  return tools.some((pattern) => pattern.endsWith('*') ? tool.startsWith(pattern.slice(0, -1)) : tool === pattern);
+}
+
+/**
+ * Builds the handler for `ctx.tool.hook("execute.before")`. Calls from other agents pass through.
+ * Rejects (which blocks the tool call) when the agent's tool allowlist or the native guard denies.
+ */
+export function createToolGuard({ agents, binary, directory, guard = runGuard, env = process.env, warn = console.error }) {
+  const guardEnv = { ...env, AGENT_AUDIT_DIR: env.AGENT_AUDIT_DIR || join(homedir(), '.oathbound', 'state') };
+  return async (event) => {
+    if (!Object.hasOwn(agents, event.agent)) return;
+    const policy = agents[event.agent];
+    const tool = event.tool === 'bash' ? 'shell' : event.tool;
+    if (!isAllowed(policy.tools, tool)) {
+      throw new Error(`Oathbound: the tool "${tool}" is not available to ${event.agent}.`);
+    }
+    if (!Object.hasOwn(GUARDED, tool)) return;
+    const input = event.input ?? {};
+    const result = await guard(binary, {
+      hook_event_name: 'PreToolUse',
+      session_id: event.sessionID,
+      tool_use_id: event.id,
+      agent_id: event.sessionID,
+      agent_type: policy.guardType,
+      cwd: directory,
+      tool_name: GUARDED[tool],
+      tool_input: tool === 'read' ? { file_path: input.path, offset: input.offset, limit: input.limit } : { command: input.command },
+    }, { env: guardEnv });
+    if (result.warning) warn(result.warning);
+    if (result.deny) throw new Error(result.deny);
+  };
+}
+
+export default {
+  id: 'oathbound',
+  async setup(ctx) {
+    const policy = JSON.parse(readFileSync(join(root, 'policy.json'), 'utf8'));
+    const binary = join(root, 'native', 'bin', policy.binary);
+    if (!existsSync(binary)) console.error(`Oathbound guard binary missing: ${binary}. Shell and read calls will not be checked.`);
+
+    await ctx.tool.hook('execute.before', createToolGuard({ agents: policy.agents, binary, directory: ctx.location?.directory }));
+
+    const models = ctx.options?.models ?? {};
+    await ctx.agent.transform((editor) => {
+      for (const [id, entry] of Object.entries(policy.agents)) {
+        // An agent the user already defined under this ID is left untouched.
+        if (editor.get(id)?.system) continue;
+        const source = readAgent(join(root, 'agents', `${id}.md`));
+        const model = models[id] ?? models[entry.tier];
+        editor.update(id, (agent) => {
+          agent.description = source.description;
+          agent.mode = source.mode;
+          agent.system = source.system;
+          if (model && !agent.model) agent.model = parseModel(model);
+          agent.permissions.push(...source.permissions);
+        });
+      }
+    });
+
+    await ctx.skill.transform((editor) => {
+      for (const skill of policy.skills) {
+        if (editor.get(skill.id)) continue;
+        const path = join(root, 'skills', skill.id, 'SKILL.md');
+        editor.add({ ...skill, path, content: body(readFileSync(path, 'utf8')) });
+      }
+    });
+  },
+};

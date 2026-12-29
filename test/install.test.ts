@@ -61,7 +61,8 @@ test('parseArgs validates allowed runners and rejects invalid or conflicting opt
   assert.equal(parseArgs(['--runner', 'claude']).runner, 'claude');
   assert.equal(parseArgs(['--runner', 'agy']).runner, 'agy');
 
-  assert.throws(() => parseArgs(['--runner', 'opencode']), /Unsupported runner: opencode/);
+  assert.throws(() => parseArgs(['--runner', 'cursor']), /Unsupported runner: cursor/);
+  assert.equal(parseArgs(['--runner', 'opencode']).runner, 'opencode');
   assert.equal(parseArgs(['--runner', 'codex']).runner, 'codex');
   assert.throws(() => parseArgs(['--runner', 'generic']), /Unsupported runner: generic/);
 
@@ -151,7 +152,7 @@ test('global installation includes agents, skills, guards, and manifest without 
   }
   const binName = process.platform === 'win32' ? 'oathbound-hook.exe' : 'oathbound-hook';
   const countSkillFiles = (dir: string) => walkAllFiles(dir)
-    .filter(f => !/^SKILL\.(claude|agy|codex)\.md$/.test(path.basename(f)) && !f.endsWith(`${path.sep}agents${path.sep}openai.yaml`)).length;
+    .filter(f => !/^SKILL\.(claude|agy|codex|opencode)\.md$/.test(path.basename(f)) && !f.endsWith(`${path.sep}agents${path.sep}openai.yaml`)).length;
   const skillFileCount = countSkillFiles(path.join(__dirname, '..', 'skills'));
   const claudeDefaultSkippedFiles = countSkillFiles(path.join(__dirname, '..', 'skills', 'refactor-safely'));
   const agyExclusiveSkillFileCount = walkAllFiles(path.join(__dirname, '..', 'agy', 'config', 'skills')).length;
