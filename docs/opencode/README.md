@@ -1,6 +1,6 @@
 # OpenCode
 
-Experimental Oathbound plugin for OpenCode 2.7.0. The design is in [ADR-0029](../adr/0029-opencode-plugin-port.md).
+Experimental Oathbound plugin for OpenCode 2.7.0. The design is in [ADR-0029](../adr/0029-opencode-plugin-port.md) and, for web pages, [ADR-0030](../adr/0030-opencode-read-only-page-tool.md).
 
 ## Install
 
@@ -96,12 +96,36 @@ Two OpenCode behaviours are outside the plugin's control:
 - In projects without version control, OpenCode may later resolve paths named in refused calls. In 2.7.0, a refused UNC read made the subagent session fail at that point.
 - With a non-default `tool_output.max_bytes`, a filtered `grep` result that is too long is cut in OpenCode's generic format.
 
+## Web pages
+
+`oathbound_page` sends one GET for a public https page and returns it as text, marked as untrusted data. Only `oathbound-scholar` can use it.
+
+- `url` (required): the page. A short page comes back whole. A long one returns its heading outline and opening text.
+- `find`: a term; returns the matching sections.
+- `section`: a heading from the outline; returns that section.
+
+It is governed by your `webfetch` permission rules, which are checked for every URL it visits, including redirects and cached pages. For example, to block one site:
+
+```jsonc
+{ "action": "webfetch", "resource": "https://example.com/*", "effect": "deny" }
+```
+
+Limits:
+
+- https on the default port, public addresses only, and no proxy support.
+- Text content only (such as HTML, Markdown, plain text and JSON). PDFs are refused, and pages that need JavaScript show little or no text.
+- Downloads are capped at 5 MiB, network time at 20 seconds, redirects at 5 and output at about 8,000 characters.
+- For documentation pages it may also request a Markdown version, which means one more request and, under `ask`, one more prompt.
+- Each scholar session gets 40 calls and 8,000 URL characters, counting failed, refused and cached calls. A new scholar session, a plugin reload or a restart starts a new count.
+- A URL can carry data to the site it names, up to that budget. Use `webfetch` rules if that matters. Rely on them only for whole hosts: percent-encoded paths can bypass path rules.
+- `websearch` is separate: its queries are free text, with no quota or content check.
+
 ## Differences from Claude Code
 
 - Agent IDs are `oathbound-<role>`, not `oathbound:<role>`.
 - Code Mode (`execute`) is refused for every role. For `oathbound-breaker`, configure the Playwright MCP server with the name `playwright` and `codemode: false`.
 - The workflows in `workflows/` are not packaged.
-- OpenCode 2.7.0 offers no `webfetch` tool to these roles: page fetching is part of Code Mode, which they are refused. `oathbound-scholar` can search the web but cannot open a page.
+- OpenCode 2.7.0 has no standalone `webfetch` tool. `oathbound-scholar` opens pages with the plugin's `oathbound_page` tool instead ([Web pages](#web-pages)).
 - `oathbound-scholar` can only `read`, `grep` and `glob` inside the opened folder, and cannot read `.git` or common credential files ([Scholar file access](#scholar-file-access)).
 - Oathbound roles are offered only their own tools. MCP tools you configured are not offered to them, apart from the Playwright ones for `oathbound-breaker`.
 - The package does not provide RTK output filtering.

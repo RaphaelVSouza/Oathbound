@@ -186,6 +186,15 @@ export function createRouter({ routes, warn = console.error }) {
   };
 }
 
+// Runs for the life of the plugin. A failure only leaves deleted sessions counted.
+async function forgetDeletedSessions(ctx, budget) {
+  try {
+    for await (const event of ctx.event.subscribe({ types: ['session.deleted'] })) budget.forget(event.data?.sessionID);
+  } catch (error) {
+    console.error(`Oathbound: session deletions cannot be followed (${error?.message ?? error}).`);
+  }
+}
+
 export default {
   id: 'oathbound',
   async setup(ctx) {
@@ -233,8 +242,25 @@ export default {
       }
     });
 
-    // The tool filter and routes go last, so that no failure in them can cost the guard, agents or skills.
-    const filter = createToolFilter({ agents: policy.agents, ownTools: [] });
+    // The page tool, the tool filter and routes go last, so that no failure in them can cost the guard, agents or skills.
+    try {
+      const { createBudget, createPageTool } = await import('./page.js');
+      const budget = createBudget();
+      const tool = createPageTool({ permission: ctx.permission, budget });
+      forgetDeletedSessions(ctx, budget);
+      await ctx.tool.transform((editor) => {
+        // An exception escaping a transform makes OpenCode disable the whole plugin.
+        try {
+          editor.add(tool);
+        } catch (error) {
+          console.error(`Oathbound: the page tool could not be registered (${error?.message ?? error}).`);
+        }
+      });
+    } catch (error) {
+      console.error(`Oathbound: the page tool could not be set up (${error?.message ?? error}).`);
+    }
+
+    const filter = createToolFilter({ agents: policy.agents, ownTools: ['oathbound_page'] });
     const filterTools = (event) => {
       // A throwing hook would fail the model request.
       try {

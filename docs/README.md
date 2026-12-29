@@ -37,6 +37,7 @@ Package policies and architecture:
 - [ADR-0027 — Route the Hermes Advisor through delegation options (Proposed)](adr/0027-hermes-advisor-through-delegation-options.md)
 - [ADR-0028 — Remind the Hermes executor about the Advisor after repeated failures (Proposed)](adr/0028-hermes-advisor-reminder-hook.md)
 - [ADR-0029 — Ship Oathbound to OpenCode as a self-contained local plugin (Proposed)](adr/0029-opencode-plugin-port.md)
+- [ADR-0030 — Read web pages in OpenCode through the plugin's own read-only tool (Proposed)](adr/0030-opencode-read-only-page-tool.md)
 
 ## Research
 
