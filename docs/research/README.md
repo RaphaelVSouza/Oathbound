@@ -1,41 +1,41 @@
-# Pesquisas de Arquitetura e Otimização Agêntica
+# Agentic Architecture and Optimization Research
 
-Consolidação editorial das notas técnicas e compilações de pesquisa sobre arquitetura de agentes, subagentes, padrão Advisor, quadros compartilhados, governança de repositório (`AGENTS.md`) e otimização de contexto, custos e latência.
+Editorial consolidation of the technical notes and research compilations on agent architecture, subagents, the Advisor pattern, shared blackboards, repository governance (`AGENTS.md`) and context, cost and latency optimization.
 
 > [!NOTE]
-> **Natureza das Fontes e Escopo de Validação:**
-> - Todo o material desta pasta consolida as notas originais originalmente mantidas em `docs/researches/`.
-> - **Referências herdadas não revalidadas:** URLs externas, identificadores `arXiv`, títulos de publicações e numerações internas de referência (`Ref. N`) foram preservados das notas originais **sem nova pesquisa e sem revalidação externa**.
-> - **Separação epistêmica:** Os textos diferenciam explicitamente **benchmarks controlados/acadêmicos** (ex.: `arXiv 2512.08296v3`, `DeepSWE arXiv 2607.07946`, `SwarmBench arXiv 2608.30661`), **medições internas de fornecedores** (ex.: Anthropic, Google Developers/Antigravity), **relatos operacionais/casos de uso** (ex.: OpenAI *Harness Engineering*, construção de SO no Antigravity) e **recomendações arquiteturais**. Números e limiares aplicam-se ao escopo específico descrito em cada seção.
+> **Nature of the Sources and Validation Scope:**
+> - All the material in this folder consolidates the original notes originally kept in `docs/researches/`.
+> - **Inherited references not revalidated:** External URLs, `arXiv` identifiers, publication titles and internal reference numbering (`Ref. N`) were preserved from the original notes **without new research and without external revalidation**.
+> - **Epistemic separation:** The texts explicitly differentiate **controlled/academic benchmarks** (e.g.: `arXiv 2512.08296v3`, `DeepSWE arXiv 2607.07946`, `SwarmBench arXiv 2608.30661`), **vendor internal measurements** (e.g.: Anthropic, Google Developers/Antigravity), **operational reports/use cases** (e.g.: OpenAI *Harness Engineering*, building an OS in Antigravity) and **architectural recommendations**. Numbers and thresholds apply to the specific scope described in each section.
 
 ---
 
-## Índice de Documentos
+## Document Index
 
-| Documento | Descrição |
+| Document | Description |
 | :--- | :--- |
-| [decisao-agente-unico-vs-multiagente.md](decisao-agente-unico-vs-multiagente.md) | Referência unificada de decisão: otimizações obrigatórias no agente único (*Single Agent First*), análise técnica e empírica da penalidade sequencial, comportamento das 4 métricas, síntese comparativa de benchmarks e matriz de decisão. |
-| [padrao-advisor.md](padrao-advisor.md) | Referência consolidada do Padrão Advisor (*Advisor Strategy*): topologia invertida, superfícies de API, vantagens estruturais, divergência empírica entre gerações de modelos (abril vs. novembro de 2026), modos de falha e protocolo A/B/C de adoção. |
-| [blackboard-vs-subagentes.md](blackboard-vs-subagentes.md) | Comparação topológica entre subagentes hierárquicos (*Hub-and-Spoke*) e quadro compartilhado (*Blackboard / Swarm*), gatilhos de escolha, amplificação de erros, condições de corrida e mitigações no *harness*. |
-| [estruturacao-agents-md.md](estruturacao-agents-md.md) | Engenharia de `AGENTS.md` / `CLAUDE.md`: eliminação de *Frankenprompts*, índice modular (~100–200 linhas), divulgação progressiva, impacto no *prompt caching* e verificação contínua em CI. |
-| [criacao-e-contratos-de-subagentes.md](criacao-e-contratos-de-subagentes.md) | Criação e operação de subagentes: justificativas computacionais, anatomia declarativa, briefings completos, contratos `output_schema`, isolamento via `git worktree`, verificadores adversariais, travas de profundidade/concorrência e checklist de produção. |
-| [arquitetura-e-workflows-de-orquestracao.md](arquitetura-e-workflows-de-orquestracao.md) | Arquitetura e workflows em produção: comportamento por família de modelos, *Parallelism Gain* e equação de escala de 20 termos, orquestração programática vs. LLM, decomposição e *Fold Subagents*, configuração declarativa (YAML/TOML), governança, guardrails e avaliação (*Evals* / *SwarmBench*). |
-| [otimizacao-contexto-custos-e-latencia.md](otimizacao-contexto-custos-e-latencia.md) | Otimização operacional: diagnóstico de inflação computacional e patologias PARL, arbitragem Planejador-Executador, regras de custo do Advisor, arquitetura de contexto em camadas, *Prompt Caching*, *Tool Slimming*, calibragem de loop (`effort`, `off_effort`, concisão), fluxos assíncronos/batch e roteiro em 4 etapas. |
+| [single-agent-vs-multi-agent-decision.md](single-agent-vs-multi-agent-decision.md) | Unified decision reference: mandatory optimizations for the single agent (*Single Agent First*), technical and empirical analysis of the sequential penalty, behavior of the 4 metrics, comparative benchmark synthesis and decision matrix. |
+| [advisor-pattern.md](advisor-pattern.md) | Consolidated reference for the Advisor Pattern (*Advisor Strategy*): inverted topology, API surfaces, structural advantages, empirical divergence between model generations (April vs. November 2026), failure modes and A/B/C adoption protocol. |
+| [blackboard-vs-subagents.md](blackboard-vs-subagents.md) | Topological comparison between hierarchical subagents (*Hub-and-Spoke*) and shared blackboard (*Blackboard / Swarm*), selection triggers, error amplification, race conditions and *harness* mitigations. |
+| [structuring-agents-md.md](structuring-agents-md.md) | `AGENTS.md` / `CLAUDE.md` engineering: eliminating *Frankenprompts*, modular index (~100–200 lines), progressive disclosure, impact on *prompt caching* and continuous verification in CI. |
+| [subagent-creation-and-contracts.md](subagent-creation-and-contracts.md) | Creating and operating subagents: computational justifications, declarative anatomy, complete briefings, `output_schema` contracts, isolation via `git worktree`, adversarial verifiers, depth/concurrency limits and production checklist. |
+| [orchestration-architecture-and-workflows.md](orchestration-architecture-and-workflows.md) | Architecture and workflows in production: behavior by model family, *Parallelism Gain* and 20-term scaling equation, programmatic vs. LLM orchestration, decomposition and *Fold Subagents*, declarative configuration (YAML/TOML), governance, guardrails and evaluation (*Evals* / *SwarmBench*). |
+| [context-cost-and-latency-optimization.md](context-cost-and-latency-optimization.md) | Operational optimization: diagnosis of computational inflation and PARL pathologies, Planner-Executor arbitrage, Advisor cost rules, layered context architecture, *Prompt Caching*, *Tool Slimming*, loop calibration (`effort`, `off_effort`, conciseness), async/batch flows and a 4-stage roadmap. |
 
 ---
 
-## Mapa de Proveniência dos 11 Originais (`docs/researches/`)
+## Provenance Map of the 11 Originals (`docs/researches/`)
 
-| Arquivo Original (`docs/researches/`) | Destino em `docs/research/` | Tratamento Editorial |
+| Original File (`docs/researches/`) | Destination in `docs/research/` | Editorial Treatment |
 | :--- | :--- | :--- |
-| `agente-unico.md` | [decisao-agente-unico-vs-multiagente.md](decisao-agente-unico-vs-multiagente.md) | Mesclado com `arquitetura-multiagente.md` e `penalidade-sequencial.md`; removidos o chamado conversacional final e a afirmação genérica não lastreada ("92%"). |
-| `arquitetura-multiagente.md` | [decisao-agente-unico-vs-multiagente.md](decisao-agente-unico-vs-multiagente.md) | Mesclado integralmente eliminando a duplicação quase literal com `agente-unico.md`. |
-| `penalidade-sequencial.md` | [decisao-agente-unico-vs-multiagente.md](decisao-agente-unico-vs-multiagente.md) | Mesclado preservando condições de contorno, traços de execução, métricas $\Delta I$ / índice $D$, diretrizes Anthropic/OpenAI e testes de verificação. |
-| `padrao-advisor.md` | [padrao-advisor.md](padrao-advisor.md) | Mesclado com `vantagens-padrao-advisor.md`, preservando superfícies de API, medições favoráveis/desfavoráveis, modos de falha e teste A/B/C. |
-| `vantagens-padrao-advisor.md` | [padrao-advisor.md](padrao-advisor.md) | Mesclado com `padrao-advisor.md`, incorporando as 4 vantagens estruturais sem duplicar as tabelas e benchmarks idênticos. |
-| `blackboard-vs-subagents.md` | [blackboard-vs-subagentes.md](blackboard-vs-subagentes.md) | Preservado como tema distinto com normalização de links cruzados e remoção de duplicação de linha de base. |
-| `como-criar-um-agents-md.md` | [estruturacao-agents-md.md](estruturacao-agents-md.md) | Preservado como tema distinto com formatação Markdown corrigida e links cruzados para otimização de cache. |
-| `criando-subagentes.md` | [criacao-e-contratos-de-subagentes.md](criacao-e-contratos-de-subagentes.md) | Preservado como tema distinto com formatação restaurada (títulos, listas, YAML/blocos de código, checklist) e desduplicação da escada de simplicidade via links. |
-| `guia-de-arquitetura.md` | [arquitetura-e-workflows-de-orquestracao.md](arquitetura-e-workflows-de-orquestracao.md) e [otimizacao-contexto-custos-e-latencia.md](otimizacao-contexto-custos-e-latencia.md) | Integrado por tema (topologias, decomposição, *Fold Subagents*, guardrails e *evals* no guia de arquitetura/workflows; inflação de tokens, arbitragem, camadas e caching no guia de otimização). |
-| `workflow.md` | [arquitetura-e-workflows-de-orquestracao.md](arquitetura-e-workflows-de-orquestracao.md) e [otimizacao-contexto-custos-e-latencia.md](otimizacao-contexto-custos-e-latencia.md) | Integrado por tema (equação de 20 termos, *Parallelism Gain*, YAML/TOML declarativo, precedência/permissões, workflows híbridos e portões determinísticos no guia de arquitetura/workflows; contexto compilado e caching no guia de otimização). |
-| `estrategia-otimizacao.md` | [otimizacao-contexto-custos-e-latencia.md](otimizacao-contexto-custos-e-latencia.md) e [arquitetura-e-workflows-de-orquestracao.md](arquitetura-e-workflows-de-orquestracao.md) | Integrado por tema (patologias PARL, Planejador-Executador, regras operacionais do Advisor, *Tool Slimming*, `off_effort`, fluxo assíncrono/batch e roteiro em 4 etapas no guia de otimização; critérios de dobramento no guia de arquitetura/workflows). |
+| `agente-unico.md` | [single-agent-vs-multi-agent-decision.md](single-agent-vs-multi-agent-decision.md) | Merged with `arquitetura-multiagente.md` and `penalidade-sequencial.md`; removed the final conversational prompt and the unsupported generic claim ("92%"). |
+| `arquitetura-multiagente.md` | [single-agent-vs-multi-agent-decision.md](single-agent-vs-multi-agent-decision.md) | Merged in full, eliminating the near-literal duplication with `agente-unico.md`. |
+| `penalidade-sequencial.md` | [single-agent-vs-multi-agent-decision.md](single-agent-vs-multi-agent-decision.md) | Merged preserving boundary conditions, execution traces, $\Delta I$ metrics / $D$ index, Anthropic/OpenAI guidelines and verification tests. |
+| `padrao-advisor.md` | [advisor-pattern.md](advisor-pattern.md) | Merged with `vantagens-padrao-advisor.md`, preserving API surfaces, favorable/unfavorable measurements, failure modes and the A/B/C test. |
+| `vantagens-padrao-advisor.md` | [advisor-pattern.md](advisor-pattern.md) | Merged with `padrao-advisor.md`, incorporating the 4 structural advantages without duplicating the identical tables and benchmarks. |
+| `blackboard-vs-subagents.md` | [blackboard-vs-subagents.md](blackboard-vs-subagents.md) | Preserved as a distinct topic with normalized cross-links and removal of baseline duplication. |
+| `como-criar-um-agents-md.md` | [structuring-agents-md.md](structuring-agents-md.md) | Preserved as a distinct topic with corrected Markdown formatting and cross-links to cache optimization. |
+| `criando-subagentes.md` | [subagent-creation-and-contracts.md](subagent-creation-and-contracts.md) | Preserved as a distinct topic with restored formatting (headings, lists, YAML/code blocks, checklist) and deduplication of the simplicity ladder via links. |
+| `guia-de-arquitetura.md` | [orchestration-architecture-and-workflows.md](orchestration-architecture-and-workflows.md) and [context-cost-and-latency-optimization.md](context-cost-and-latency-optimization.md) | Integrated by topic (topologies, decomposition, *Fold Subagents*, guardrails and *evals* in the architecture/workflows guide; token inflation, arbitrage, layers and caching in the optimization guide). |
+| `workflow.md` | [orchestration-architecture-and-workflows.md](orchestration-architecture-and-workflows.md) and [context-cost-and-latency-optimization.md](context-cost-and-latency-optimization.md) | Integrated by topic (20-term equation, *Parallelism Gain*, declarative YAML/TOML, precedence/permissions, hybrid workflows and deterministic gates in the architecture/workflows guide; compiled context and caching in the optimization guide). |
+| `estrategia-otimizacao.md` | [context-cost-and-latency-optimization.md](context-cost-and-latency-optimization.md) and [orchestration-architecture-and-workflows.md](orchestration-architecture-and-workflows.md) | Integrated by topic (PARL pathologies, Planner-Executor, Advisor operational rules, *Tool Slimming*, `off_effort`, async/batch flow and 4-stage roadmap in the optimization guide; folding criteria in the architecture/workflows guide). |

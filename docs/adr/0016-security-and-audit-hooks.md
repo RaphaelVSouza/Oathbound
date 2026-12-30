@@ -6,13 +6,13 @@ consulted: []
 informed: []
 ---
 
-<!-- Guide: docs/adr/como-escrever-adr.md. Target reading time: 5 to 10 minutes. -->
+<!-- Guide: docs/adr/how-to-write-adrs.md. Target reading time: 5 to 10 minutes. -->
 
 # 0016 - Adopt hook failure blocking and ConfigChange guard; spike output redaction
 
 ## Context and Problem Statement
 
-The only Claude hook registered by the package is `PreToolUse` running `plugin-agent-guard` (`hooks/hooks.json`). Audit records are appended as JSONL to `agent-audit.jsonl` under `AGENT_AUDIT_DIR` or `~/.claude/state` (`native/oathbound-hook/src/guards/audit.rs`). ADR-0004 lists a `redigir` (redaction) rule as part of the guard. Today nothing protects the hook configuration itself from changes during a session, a failing hook may be treated as non-blocking by the host, and tool output is not redacted after execution. Claude Code exposes additional events and output fields that could close these gaps, with different risk profiles.
+The only Claude hook registered by the package is `PreToolUse` running `plugin-agent-guard` (`hooks/hooks.json`). Audit records are appended as JSONL to `agent-audit.jsonl` under `AGENT_AUDIT_DIR` or `~/.claude/state` (`native/oathbound-hook/src/guards/audit.rs`). ADR-0004 lists a `redact` (redaction) rule as part of the guard. Today nothing protects the hook configuration itself from changes during a session, a failing hook may be treated as non-blocking by the host, and tool output is not redacted after execution. Claude Code exposes additional events and output fields that could close these gaps, with different risk profiles.
 
 External facts below come from a secondary research report and were not verified against the vendor documentation during drafting. They are marked "unverified".
 
@@ -41,7 +41,7 @@ Chosen option: **adopt `onFailure: block` and a `ConfigChange` guard; adopt `upd
 
 - **`onFailure: block`.** Set on the `plugin-agent-guard` entry so that a crash or timeout denies the call instead of allowing it. Today the native `run_guard` already denies on invalid hook input; this closes the remaining case where the process itself fails. Unverified: the field name, its values and the version that introduced it.
 - **`ConfigChange` guard, ranked first by value.** A native subcommand denies mid-session changes that would remove or weaken the Oathbound hook entries, and records the attempt in the audit file. Unverified: that the event can block, and which settings sources it reports. Scope to Oathbound entries only; do not police unrelated user settings.
-- **`updatedToolOutput` redaction, after spike.** Redact secret-like values in tool output before the model sees it. The spike must show that the field is honored for the tools in scope, that redaction cannot corrupt structured output, and that false negatives are documented. Reuse the redaction logic behind `redigir` from ADR-0004 rather than adding a second rule set.
+- **`updatedToolOutput` redaction, after spike.** Redact secret-like values in tool output before the model sees it. The spike must show that the field is honored for the tools in scope, that redaction cannot corrupt structured output, and that false negatives are documented. Reuse the redaction logic behind `redact` from ADR-0004 rather than adding a second rule set.
 - **`PermissionRequest` / `PermissionDenied` deferred.** Unverified: precedence among hook decisions is deny, then defer, then ask, then allow. The guard already acts at `PreToolUse`; adding permission-time hooks risks double decisions with no demonstrated gap.
 - **`http` / `mcp_tool` export rejected by default.** Sending audit data to a network endpoint breaks the offline driver and can leak command text. It may return later as an explicit opt-in under its own ADR.
 
@@ -52,7 +52,7 @@ Chosen option: **adopt `onFailure: block` and a `ConfigChange` guard; adopt `upd
 - **Bad:** `onFailure: block` turns a hook bug or slow start into a stopped session - _mitigation:_ keep the 5 second timeout under review, measure p95 per ADR-0004, and document a recovery path (disable the plugin).
 - **Bad:** `ConfigChange` may block legitimate user edits - _mitigation:_ restrict to Oathbound entries and emit a clear reason.
 - **Bad:** Redaction can hide data the user needs, and regex redaction has false negatives - _mitigation:_ spike first, log redaction counts without values, never log the redacted content.
-- **Neutral:** Audit records gain new reasons beyond `acao_destrutiva` and `politica_do_agente`; any consumer of `agent-audit.jsonl` must tolerate them. Package rebuild and hook tests follow `AGENTS.md`.
+- **Neutral:** Audit records gain new reasons beyond `destructive_action` and `agent_policy`; any consumer of `agent-audit.jsonl` must tolerate them. Package rebuild and hook tests follow `AGENTS.md`.
 
 ### Confirmation
 
@@ -88,7 +88,7 @@ Chosen option: **adopt `onFailure: block` and a `ConfigChange` guard; adopt `upd
 
 ## References
 
-- [ADR-0004: Native Rust hooks for the hot path](0004-hooks-nativos.md)
+- [ADR-0004: Native Rust hooks for the hot path](0004-native-hooks.md)
 - [ADR-0009: Per-platform packaging of the native hook binary](0009-per-platform-native-hook-packaging.md)
 - [ADR-0014: Plugin configuration and packaging](0014-plugin-configuration-and-packaging.md)
 - [ADR-0015: Context and completion hooks](0015-context-and-completion-hooks.md)

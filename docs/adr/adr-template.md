@@ -6,7 +6,7 @@ consulted: [] # optional: who provided technical input
 informed: [] # optional: who only needs to know the decision
 ---
 
-<!-- Guide: docs/adr/como-escrever-adr.md. Target reading time: 5 to 10 minutes. -->
+<!-- Guide: docs/adr/how-to-write-adrs.md. Target reading time: 5 to 10 minutes. -->
 
 # NNNN - Short Title Stating the Decision Made
 

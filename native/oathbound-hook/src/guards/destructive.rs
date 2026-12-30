@@ -2,14 +2,14 @@ use regex::Regex;
 use serde_json::Value;
 use std::sync::OnceLock;
 
-const INICIO: &str = r"(?i)(?:^|[;&|\n(]|&&)\s*(?:rtk\s+(?:proxy\s+)?)?";
-const GIT_OPCOES: &str = r"(?:\s+(?:--no-pager|-C\s+\S+|-c\s+\S+))*";
+const COMMAND_START: &str = r"(?i)(?:^|[;&|\n(]|&&)\s*(?:rtk\s+(?:proxy\s+)?)?";
+const GIT_OPTIONS: &str = r"(?:\s+(?:--no-pager|-C\s+\S+|-c\s+\S+))*";
 
 fn re_git_mut() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(&format!(
-            r"{INICIO}git{GIT_OPCOES}\s+(commit|push|reset|clean|rebase|merge|cherry-pick|revert|am|apply|stash|checkout|restore|switch|filter-branch|gc|prune|update-ref|config|remote)\b"
+            r"{COMMAND_START}git{GIT_OPTIONS}\s+(commit|push|reset|clean|rebase|merge|cherry-pick|revert|am|apply|stash|checkout|restore|switch|filter-branch|gc|prune|update-ref|config|remote)\b"
         ))
         .unwrap()
     })
@@ -19,7 +19,7 @@ fn re_git_ref() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(&format!(
-            r"{INICIO}git{GIT_OPCOES}\s+(branch\s+(?:-\S*[dDmM]\S*|--delete|--move)|tag\s+(?:-\S*d\S*|--delete)|reflog\s+(?:expire|delete))\b"
+            r"{COMMAND_START}git{GIT_OPTIONS}\s+(branch\s+(?:-\S*[dDmM]\S*|--delete|--move)|tag\s+(?:-\S*d\S*|--delete)|reflog\s+(?:expire|delete))\b"
         ))
         .unwrap()
     })
@@ -29,7 +29,7 @@ fn re_remove() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(&format!(
-            r"{INICIO}(rm|rmdir|del|erase|rd|remove-item|ri|unlink|shred)\b"
+            r"{COMMAND_START}(rm|rmdir|del|erase|rd|remove-item|ri|unlink|shred)\b"
         ))
         .unwrap()
     })
@@ -44,7 +44,7 @@ fn re_gh() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(&format!(
-            r"{INICIO}gh\s+(pr\s+(create|merge|close|edit|comment|review|ready)|issue\s+(create|close|edit|comment|delete)|release\b|repo\s+(create|delete|edit|rename)|api\b[^;&|\n]*(-X|--method)\s*(POST|PUT|PATCH|DELETE))"
+            r"{COMMAND_START}gh\s+(pr\s+(create|merge|close|edit|comment|review|ready)|issue\s+(create|close|edit|comment|delete)|release\b|repo\s+(create|delete|edit|rename)|api\b[^;&|\n]*(-X|--method)\s*(POST|PUT|PATCH|DELETE))"
         ))
         .unwrap()
     })
@@ -52,14 +52,14 @@ fn re_gh() -> &'static Regex {
 
 fn re_publish() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(&format!(r"{INICIO}(npm|pnpm|yarn)\s+publish\b")).unwrap())
+    RE.get_or_init(|| Regex::new(&format!(r"{COMMAND_START}(npm|pnpm|yarn)\s+publish\b")).unwrap())
 }
 
 fn re_shell_wrapper() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(&format!(
-            r"{INICIO}(bash|sh|zsh|cmd|powershell|pwsh)(?:\.exe)?\b[^;&|\n]*\s(-c|-command|-encodedcommand|/c)\b"
+            r"{COMMAND_START}(bash|sh|zsh|cmd|powershell|pwsh)(?:\.exe)?\b[^;&|\n]*\s(-c|-command|-encodedcommand|/c)\b"
         ))
         .unwrap()
     })
@@ -67,7 +67,7 @@ fn re_shell_wrapper() -> &'static Regex {
 
 fn re_eval() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(&format!(r"{INICIO}(eval|invoke-expression|iex)\b")).unwrap())
+    RE.get_or_init(|| Regex::new(&format!(r"{COMMAND_START}(eval|invoke-expression|iex)\b")).unwrap())
 }
 
 fn extract_command<'a>(payload: &'a Value, tool_name: &str) -> Option<&'a str> {
@@ -82,15 +82,15 @@ fn extract_command<'a>(payload: &'a Value, tool_name: &str) -> Option<&'a str> {
     }
 }
 
-pub fn avaliar(payload: &Value) -> Option<String> {
-    let ferramenta = payload.get("tool_name").and_then(|v| v.as_str())?;
+pub fn evaluate(payload: &Value) -> Option<String> {
+    let tool = payload.get("tool_name").and_then(|v| v.as_str())?;
     if !matches!(
-        ferramenta,
+        tool,
         "Bash" | "PowerShell" | "exec_command" | "tools.exec_command"
     ) {
         return None;
     }
-    let Some(cmd) = extract_command(payload, ferramenta) else {
+    let Some(cmd) = extract_command(payload, tool) else {
         return Some("empty or missing command".to_string());
     };
     if cmd.trim().is_empty() {
@@ -164,13 +164,13 @@ mod tests {
     fn evaluates_bash_and_powershell_commands() {
         for tool in ["Bash", "PowerShell"] {
             let allow = json!({ "tool_name": tool, "tool_input": { "command": "git status --short" } });
-            assert!(avaliar(&allow).is_none());
+            assert!(evaluate(&allow).is_none());
 
             let deny = json!({ "tool_name": tool, "tool_input": { "command": "git commit -m x" } });
-            assert!(avaliar(&deny).is_some());
+            assert!(evaluate(&deny).is_some());
 
             let missing = json!({ "tool_name": tool, "tool_input": { "cmd": "git status" } });
-            assert_eq!(avaliar(&missing).as_deref(), Some("empty or missing command"));
+            assert_eq!(evaluate(&missing).as_deref(), Some("empty or missing command"));
         }
     }
 
@@ -178,25 +178,25 @@ mod tests {
     fn evaluates_codex_exec_command_with_cmd_and_command() {
         for tool in ["exec_command", "tools.exec_command"] {
             let allow = json!({ "tool_name": tool, "tool_input": { "cmd": "git status --short" } });
-            assert!(avaliar(&allow).is_none());
+            assert!(evaluate(&allow).is_none());
 
             let deny = json!({ "tool_name": tool, "tool_input": { "cmd": "git commit -m x" } });
-            assert!(avaliar(&deny).is_some());
+            assert!(evaluate(&deny).is_some());
 
             let deny_rm = json!({ "tool_name": tool, "tool_input": { "cmd": "rm -rf tmp" } });
-            assert!(avaliar(&deny_rm).is_some());
+            assert!(evaluate(&deny_rm).is_some());
 
             let fallback_command = json!({ "tool_name": tool, "tool_input": { "command": "git push" } });
-            assert!(avaliar(&fallback_command).is_some());
+            assert!(evaluate(&fallback_command).is_some());
 
             let empty = json!({ "tool_name": tool, "tool_input": { "cmd": "   " } });
-            assert_eq!(avaliar(&empty).as_deref(), Some("empty or missing command"));
+            assert_eq!(evaluate(&empty).as_deref(), Some("empty or missing command"));
         }
     }
 
     #[test]
     fn ignores_non_shell_tools() {
         let read = json!({ "tool_name": "Read", "tool_input": { "file_path": "a.rs" } });
-        assert!(avaliar(&read).is_none());
+        assert!(evaluate(&read).is_none());
     }
 }

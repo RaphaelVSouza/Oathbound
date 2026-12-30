@@ -61,7 +61,7 @@ test('validation rules', () => {
     n[2].col = n[1].col; n[2].row = n[1].row;
   }), /same cell/);
   assert.match(mutate(d => { d.candidates[0].diagram.nodes[0].kind = 'cloud'; }), /kind/);
-  assert.match(mutate(d => { d.candidates[0].reversal = 'baixo'; }), /low, medium or high/);
+  assert.match(mutate(d => { d.candidates[0].reversal = 'tiny'; }), /low, medium or high/);
 });
 
 test('warnings: "current" without a transition driver, and a recommended alternative that is not the leader', () => {
@@ -265,7 +265,7 @@ test('adr-next reports the next number, gaps, duplicates and statuses', t => {
     '0003-c.md': 'status: Proposed\n',
     '0003-c2.md': 'status: Rejected\n',
     '0006-d.md': 'no status here\n',
-    'adr-template.md': 'x', 'README.md': 'x', 'como-escrever-adr.md': 'x'
+    'adr-template.md': 'x', 'README.md': 'x', 'how-to-write-adrs.md': 'x'
   });
   const { lines, problems } = ac.adrReport(dir);
   const text = lines.join('\n');

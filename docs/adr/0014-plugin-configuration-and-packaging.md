@@ -6,7 +6,7 @@ consulted: []
 informed: []
 ---
 
-<!-- Guide: docs/adr/como-escrever-adr.md. Target reading time: 5 to 10 minutes. -->
+<!-- Guide: docs/adr/how-to-write-adrs.md. Target reading time: 5 to 10 minutes. -->
 
 # 0014 - Adopt selected Claude Code plugin configuration and packaging fields
 
@@ -87,7 +87,7 @@ Chosen option: **adopt `engines`, `${CLAUDE_PLUGIN_DATA}` and a narrow `userConf
 
 ## References
 
-- [ADR-0004: Native Rust hooks for the hot path](0004-hooks-nativos.md)
+- [ADR-0004: Native Rust hooks for the hot path](0004-native-hooks.md)
 - [ADR-0007: Route subagent models by task complexity](0007-route-subagent-models-by-task-complexity.md)
 - [ADR-0009: Per-platform packaging of the native hook binary](0009-per-platform-native-hook-packaging.md)
 - [ADR-0012: Share common rules across separate CLI configurations](0012-share-cross-cli-rules.md)

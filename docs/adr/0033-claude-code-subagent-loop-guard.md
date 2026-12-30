@@ -8,7 +8,7 @@ decision-makers: [Raphael Vieira]
 
 ## Context and Problem Statement
 
-A Claude Code subagent can repeat the same call with the same result and spend quota until it gives up. The OpenCode plugin already refuses this ([ADR-0031](0031-opencode-subagent-monitor.md)). Claude Code hooks are separate processes ([ADR-0004](0004-hooks-nativos.md)), so any memory between calls has to live on disk.
+A Claude Code subagent can repeat the same call with the same result and spend quota until it gives up. The OpenCode plugin already refuses this ([ADR-0031](0031-opencode-subagent-monitor.md)). Claude Code hooks are separate processes ([ADR-0004](0004-native-hooks.md)), so any memory between calls has to live on disk.
 
 ## Decision Drivers
 
@@ -52,6 +52,6 @@ Rust tests in `native/oathbound-hook/src/guards/loop_guard.rs`, `test/hooks/nati
 
 ## References
 
-- [ADR-0004](0004-hooks-nativos.md)
+- [ADR-0004](0004-native-hooks.md)
 - [ADR-0031](0031-opencode-subagent-monitor.md)
 - [Claude Code hooks](https://code.claude.com/docs/en/hooks)

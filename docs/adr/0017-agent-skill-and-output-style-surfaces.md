@@ -6,7 +6,7 @@ consulted: []
 informed: []
 ---
 
-<!-- Guide: docs/adr/como-escrever-adr.md. Target reading time: 5 to 10 minutes. -->
+<!-- Guide: docs/adr/how-to-write-adrs.md. Target reading time: 5 to 10 minutes. -->
 
 # 0017 - Adopt agent and skill frontmatter fields selectively and defer output styles
 
@@ -20,7 +20,7 @@ Facts about the Claude Code fields come from a prior research report (status PAR
 
 ## Decision Drivers
 
-- Keep the portable skill core compatible with the open Agent Skills format, per [ADR-0008](0008-portable-and-harness-exclusive-skills.md) and [ADR-0006](0006-skills-override-por-cli.md).
+- Keep the portable skill core compatible with the open Agent Skills format, per [ADR-0008](0008-portable-and-harness-exclusive-skills.md) and [ADR-0006](0006-per-cli-skill-overrides.md).
 - Keep routing in the orchestrator with capability checks, per [ADR-0007](0007-route-subagent-models-by-task-complexity.md), without role variants per model or effort.
 - Preserve the receipt contracts of [ADR-0010](0010-standardize-subagent-output-contracts.md) and the project-rule model (exceptions live in the installing project's `AGENTS.md`).
 - Do not change user experience or persist state in consumer projects without opt-in.
@@ -89,6 +89,6 @@ This applies to new and edited agents only. Existing agents keep their frontmatt
 
 ## References
 
-- [ADR-0006](0006-skills-override-por-cli.md), [ADR-0007](0007-route-subagent-models-by-task-complexity.md), [ADR-0008](0008-portable-and-harness-exclusive-skills.md), [ADR-0010](0010-standardize-subagent-output-contracts.md).
+- [ADR-0006](0006-per-cli-skill-overrides.md), [ADR-0007](0007-route-subagent-models-by-task-complexity.md), [ADR-0008](0008-portable-and-harness-exclusive-skills.md), [ADR-0010](0010-standardize-subagent-output-contracts.md).
 - [ADR-0014](0014-plugin-configuration-and-packaging.md), [ADR-0015](0015-context-and-completion-hooks.md), [ADR-0016](0016-security-and-audit-hooks.md): related plugin and hook surfaces.
 - Claude Code docs (unverified here, not re-fetched): `code.claude.com/docs` sub-agents, skills, output-styles and plugins reference pages.

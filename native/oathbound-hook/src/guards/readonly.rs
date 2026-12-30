@@ -1,7 +1,7 @@
 use regex::Regex;
 use std::sync::OnceLock;
 
-const GIT_LEITURA: &[&str] = &[
+const GIT_READ_SUBCOMMANDS: &[&str] = &[
     "diff", "show", "log", "status", "blame", "ls-files", "ls-tree", "rev-parse",
     "rev-list", "cat-file", "grep", "shortlog", "describe", "diff-tree", "show-ref",
 ];
@@ -11,16 +11,16 @@ const GIT_BRANCH_OK: &[&str] = &[
     "--no-merged",
 ];
 
-const COMANDOS_LEITURA: &[&str] = &[
+const READ_COMMANDS: &[&str] = &[
     "rg", "grep", "egrep", "fgrep", "find", "ls", "dir", "tree", "cat", "head", "tail",
     "wc", "uniq", "file", "stat", "basename", "dirname", "realpath", "which", "pwd", "cd",
     "echo", "diff", "sort", "get-childitem", "get-content", "select-string", "test-path",
     "get-item", "measure-object",
 ];
 
-const RTK_SUBCOMANDOS: &[&str] = &["read", "grep", "ls", "find", "rg", "diff", "tree"];
+const RTK_SUBCOMMANDS: &[&str] = &["read", "grep", "ls", "find", "rg", "diff", "tree"];
 
-fn re_find_proibido() -> &'static Regex {
+fn re_find_forbidden() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"^-(delete|exec|execdir|ok|okdir|fprint\w*|fls)$").unwrap())
 }
@@ -55,56 +55,56 @@ fn re_rg_pre() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"^--pre(=|$)").unwrap())
 }
 
-pub fn dividir(cmd: &str) -> Result<Vec<Vec<String>>, String> {
+pub fn split_command(cmd: &str) -> Result<Vec<Vec<String>>, String> {
     let chars: Vec<char> = cmd.chars().collect();
-    let mut segmentos: Vec<Vec<String>> = Vec::new();
+    let mut segments: Vec<Vec<String>> = Vec::new();
     let mut tokens: Vec<String> = Vec::new();
-    let mut atual = String::new();
-    let mut tem_token = false;
-    let mut aspa: Option<char> = None;
+    let mut current = String::new();
+    let mut has_token = false;
+    let mut quote: Option<char> = None;
 
-    let fecha_token = |tokens: &mut Vec<String>, atual: &mut String, tem_token: &mut bool| {
-        if *tem_token {
-            tokens.push(std::mem::take(atual));
+    let close_token = |tokens: &mut Vec<String>, current: &mut String, has_token: &mut bool| {
+        if *has_token {
+            tokens.push(std::mem::take(current));
         }
-        atual.clear();
-        *tem_token = false;
+        current.clear();
+        *has_token = false;
     };
 
-    let fecha_segmento = |segmentos: &mut Vec<Vec<String>>,
+    let close_segment = |segments: &mut Vec<Vec<String>>,
                           tokens: &mut Vec<String>,
-                          atual: &mut String,
-                          tem_token: &mut bool| {
-        fecha_token(tokens, atual, tem_token);
+                          current: &mut String,
+                          has_token: &mut bool| {
+        close_token(tokens, current, has_token);
         if !tokens.is_empty() {
-            segmentos.push(std::mem::take(tokens));
+            segments.push(std::mem::take(tokens));
         }
     };
 
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
-        if let Some(q) = aspa {
+        if let Some(q) = quote {
             if q == '"' && c == '\\' {
                 if i + 1 >= chars.len() {
                     return Err("incomplete escape".to_string());
                 }
                 i += 1;
-                atual.push(chars[i]);
-                tem_token = true;
+                current.push(chars[i]);
+                has_token = true;
                 i += 1;
                 continue;
             }
             if c == q {
-                aspa = None;
+                quote = None;
                 i += 1;
                 continue;
             }
             if q == '"' && (c == '`' || (c == '$' && chars.get(i + 1) == Some(&'('))) {
                 return Err("command substitution".to_string());
             }
-            atual.push(c);
-            tem_token = true;
+            current.push(c);
+            has_token = true;
             i += 1;
             continue;
         }
@@ -113,14 +113,14 @@ pub fn dividir(cmd: &str) -> Result<Vec<Vec<String>>, String> {
                 return Err("incomplete escape".to_string());
             }
             i += 1;
-            atual.push(chars[i]);
-            tem_token = true;
+            current.push(chars[i]);
+            has_token = true;
             i += 1;
             continue;
         }
         if c == '\'' || c == '"' {
-            aspa = Some(c);
-            tem_token = true;
+            quote = Some(c);
+            has_token = true;
             i += 1;
             continue;
         }
@@ -131,28 +131,28 @@ pub fn dividir(cmd: &str) -> Result<Vec<Vec<String>>, String> {
             return Err("redirection".to_string());
         }
         if c == ';' || c == '|' || c == '&' || c == '\n' || c == '\r' {
-            fecha_segmento(&mut segmentos, &mut tokens, &mut atual, &mut tem_token);
+            close_segment(&mut segments, &mut tokens, &mut current, &mut has_token);
             i += 1;
             continue;
         }
         if c == ' ' || c == '\t' {
-            fecha_token(&mut tokens, &mut atual, &mut tem_token);
+            close_token(&mut tokens, &mut current, &mut has_token);
             i += 1;
             continue;
         }
-        atual.push(c);
-        tem_token = true;
+        current.push(c);
+        has_token = true;
         i += 1;
     }
 
-    if aspa.is_some() {
+    if quote.is_some() {
         return Err("unclosed quotes".to_string());
     }
-    fecha_segmento(&mut segmentos, &mut tokens, &mut atual, &mut tem_token);
-    Ok(segmentos)
+    close_segment(&mut segments, &mut tokens, &mut current, &mut has_token);
+    Ok(segments)
 }
 
-pub fn nome_comando(token: &str) -> String {
+pub fn command_name(token: &str) -> String {
     let base = token
         .rsplit_once(['/', '\\'])
         .map(|(_, b)| b)
@@ -161,10 +161,10 @@ pub fn nome_comando(token: &str) -> String {
     lower.strip_suffix(".exe").unwrap_or(&lower).to_string()
 }
 
-fn verifica_segmento(tokens: &[String]) -> Option<String> {
+fn check_segment(tokens: &[String]) -> Option<String> {
     let mut start = 0;
     let mut via_rtk = false;
-    if nome_comando(&tokens[0]) == "rtk" {
+    if command_name(&tokens[0]) == "rtk" {
         via_rtk = true;
         start += 1;
         if tokens.get(start).map(|s| s.as_str()) == Some("proxy") {
@@ -177,7 +177,7 @@ fn verifica_segmento(tokens: &[String]) -> Option<String> {
     if tokens[start].contains('=') {
         return Some("variable assignment before command".to_string());
     }
-    let cmd = nome_comando(&tokens[start]);
+    let cmd = command_name(&tokens[start]);
     let args = &tokens[start + 1..];
 
     if cmd == "git" {
@@ -194,17 +194,17 @@ fn verifica_segmento(tokens: &[String]) -> Option<String> {
         let Some(sub) = args.get(i) else {
             return Some("git without a subcommand".to_string());
         };
-        let resto = &args[i + 1..];
+        let rest = &args[i + 1..];
         if sub == "branch" {
-            if let Some(ruim) = resto.iter().find(|a| !GIT_BRANCH_OK.contains(&a.as_str())) {
-                return Some(format!("git branch with unsupported argument: {ruim}"));
+            if let Some(bad) = rest.iter().find(|a| !GIT_BRANCH_OK.contains(&a.as_str())) {
+                return Some(format!("git branch with unsupported argument: {bad}"));
             }
             return None;
         }
-        if !GIT_LEITURA.contains(&sub.as_str()) {
+        if !GIT_READ_SUBCOMMANDS.contains(&sub.as_str()) {
             return Some(format!("git {sub} is not read-only"));
         }
-        if let Some(out) = resto
+        if let Some(out) = rest
             .iter()
             .find(|a| re_git_out().is_match(a) || a.as_str() == "-o")
         {
@@ -214,7 +214,7 @@ fn verifica_segmento(tokens: &[String]) -> Option<String> {
         return None;
     }
 
-    if cmd == "find" && args.iter().any(|a| re_find_proibido().is_match(a)) {
+    if cmd == "find" && args.iter().any(|a| re_find_forbidden().is_match(a)) {
         return Some("find with a write/execute action".to_string());
     }
     if cmd == "sort"
@@ -242,17 +242,17 @@ fn verifica_segmento(tokens: &[String]) -> Option<String> {
         return Some("rg --pre executes a command".to_string());
     }
     if cmd == "uniq" {
-        let mut apos_double_dash = false;
-        let mut posicionais = 0usize;
+        let mut after_double_dash = false;
+        let mut positionals = 0usize;
         let mut j = 0;
         while j < args.len() {
             let a = args[j].as_str();
-            if !apos_double_dash && a == "--" {
-                apos_double_dash = true;
+            if !after_double_dash && a == "--" {
+                after_double_dash = true;
                 j += 1;
                 continue;
             }
-            if !apos_double_dash && a.starts_with('-') && a != "-" {
+            if !after_double_dash && a.starts_with('-') && a != "-" {
                 if (a == "-f" || a == "-s" || a == "-w") && j + 1 < args.len() {
                     j += 2;
                     continue;
@@ -260,40 +260,40 @@ fn verifica_segmento(tokens: &[String]) -> Option<String> {
                 j += 1;
                 continue;
             }
-            posicionais += 1;
-            if posicionais > 1 {
+            positionals += 1;
+            if positionals > 1 {
                 return Some("uniq with an output file".to_string());
             }
             j += 1;
         }
     }
 
-    if via_rtk && RTK_SUBCOMANDOS.contains(&cmd.as_str()) {
+    if via_rtk && RTK_SUBCOMMANDS.contains(&cmd.as_str()) {
         return None;
     }
-    if COMANDOS_LEITURA.contains(&cmd.as_str()) {
+    if READ_COMMANDS.contains(&cmd.as_str()) {
         return None;
     }
     Some(format!("command outside the read-only allowlist: {cmd}"))
 }
 
-pub fn avaliar(command: Option<&str>) -> Option<String> {
+pub fn evaluate(command: Option<&str>) -> Option<String> {
     let Some(cmd) = command else {
         return Some("empty or missing command".to_string());
     };
     if cmd.trim().is_empty() {
         return Some("empty or missing command".to_string());
     }
-    let segmentos = match dividir(cmd) {
+    let segments = match split_command(cmd) {
         Ok(s) => s,
-        Err(erro) => return Some(format!("unsupported construct ({erro})")),
+        Err(error) => return Some(format!("unsupported construct ({error})")),
     };
-    if segmentos.is_empty() {
+    if segments.is_empty() {
         return Some("empty command".to_string());
     }
-    for seg in &segmentos {
-        if let Some(motivo) = verifica_segmento(seg) {
-            return Some(motivo);
+    for seg in &segments {
+        if let Some(reason) = check_segment(seg) {
+            return Some(reason);
         }
     }
     None

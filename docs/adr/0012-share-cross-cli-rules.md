@@ -61,4 +61,4 @@ Inventory and migrate existing Portuguese names and text in reviewable batches. 
 - [ADR-0008 on portable and harness-exclusive skills](0008-portable-and-harness-exclusive-skills.md)
 - [ADR-0010 on subagent output contracts](0010-standardize-subagent-output-contracts.md)
 - [Package builder](../../tools/build-plugin.cjs) and [direct installer](../../tools/install.ts)
-- [Agent sync tool](../../test/agents/sincronia.js) and [cross-CLI contract tests](../../test/agents/model-routing.test.js)
+- [Agent sync tool](../../test/agents/sync.js) and [cross-CLI contract tests](../../test/agents/model-routing.test.js)

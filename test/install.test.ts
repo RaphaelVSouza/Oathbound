@@ -10,7 +10,7 @@ function fixtureDir(label: string): string {
 }
 const { install, parseArgs, sha256, LEGACY_IDS } = require('../tools/install.ts');
 const { buildPlugin } = require('../tools/build-plugin.cjs');
-const claudeWorkflow = '.claude/workflows/revisao-arquitetura.js';
+const claudeWorkflow = '.claude/workflows/architecture-review.js';
 
 function walkAllFiles(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
@@ -102,7 +102,7 @@ test('Codex installs eight agents and preserves local edits during upgrade', t =
   assert.equal(fs.existsSync(path.join(root, '.claude')), false);
   assert.equal(fs.existsSync(path.join(root, '.codex/oathkeeper.config.toml')), false);
   const previousProfile = path.join(root, '.codex/oathbound.config.toml');
-  const customProfile = '# perfil anterior personalizado\n';
+  const customProfile = '# previous custom profile\n';
   fs.writeFileSync(previousProfile, customProfile);
   const globalInstall = install({ ...options, global: true, upgrade: true });
   assert.equal(fs.readFileSync(previousProfile, 'utf8'), customProfile);
@@ -162,7 +162,7 @@ test('global installation includes agents, skills, guards, and manifest without 
   assert.equal(fs.existsSync(path.join(root, '.gemini/config/skills/refactor-safely/SKILL.md')), true);
   assert.deepEqual(
     fs.readFileSync(path.join(root, claudeWorkflow)),
-    fs.readFileSync(path.join(__dirname, '..', 'workflows/revisao-arquitetura.js'))
+    fs.readFileSync(path.join(__dirname, '..', 'workflows/architecture-review.js'))
   );
   assert.equal(fs.existsSync(path.join(root, '.gemini/config/skills/agents-md-builder/SKILL.md')), true);
   assert.equal(fs.existsSync(path.join(root, '.claude/skills/agents-md-builder')), false);
@@ -229,7 +229,7 @@ test('--project installation creates project structure and audit-docs without sy
   }
   assert.deepEqual(
     fs.readFileSync(path.join(projectRoot, claudeWorkflow)),
-    fs.readFileSync(path.join(__dirname, '..', 'workflows/revisao-arquitetura.js'))
+    fs.readFileSync(path.join(__dirname, '..', 'workflows/architecture-review.js'))
   );
   const auditDocsConfigPath = path.join(projectRoot, 'tools', 'audit-docs.config.js');
   assert.ok(fs.existsSync(auditDocsConfigPath));
@@ -361,7 +361,7 @@ test('preservation: preserves a pre-manifest file that differs from the template
   fs.writeFileSync(agentPath, preExistingContent);
   const workflowPath = path.join(projectRoot, claudeWorkflow);
   fs.mkdirSync(path.dirname(workflowPath), { recursive: true });
-  const localWorkflow = 'export const meta = { name: "revisao-arquitetura" };\nreturn "local";\n';
+  const localWorkflow = 'export const meta = { name: "architecture-review" };\nreturn "local";\n';
   fs.writeFileSync(workflowPath, localWorkflow);
 
   const res = install({

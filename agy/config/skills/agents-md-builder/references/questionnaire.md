@@ -1,50 +1,50 @@
-# Questionário e Modelo — `agents-md-builder`
+# Questionnaire and Template — `agents-md-builder`
 
-## Perguntas (Fase 1)
-Pule o que já foi descoberto na Fase 0. `"não sei"` / `"nenhuma"` é resposta válida.
+## Questions (Phase 1)
+Skip what was already discovered in Phase 0. `"I don't know"` / `"none"` is a valid answer.
 
-1. **Projeto**: em uma frase, o que é e para quem? Tipo (app, lib, serviço, monorepo, infra, data/ML)?
-2. **Comandos**: setup, build, rodar um teste isolado, rodar tudo, lint, typecheck. Há gerenciador não padrão (`uv`, `bun`, `pnpm`...)?
-3. **Convenções fora do padrão**: o que o time faz diferente do default da linguagem/framework?
-4. **Armadilhas**: o que já deu errado com agentes ou pessoas novas? O que parece errado mas é intencional?
-5. **Limites**: o que o agente nunca deve fazer (editar gerados, migrations, deploy, dependências novas, mexer em secrets)? E o que exige confirmação antes?
-6. **Testes**: política (TDD, mocks proibidos, cobertura mínima, testes lentos/flaky a evitar)?
-7. **Git/PR**: padrão de branch, commits, checks de CI obrigatórios, quem revisa?
-8. **Ambiente**: serviços, banco, variáveis, Docker, restrições de rede/permissão relevantes?
-9. **Docs existentes**: quais documentos o agente deve ler *sob demanda* (arquitetura, ADRs, runbooks)?
-10. **Monorepo**: há subpastas com regras próprias que merecem `AGENTS.md` aninhado?
-11. **Meta**: idioma do arquivo, orçamento de linhas (padrão 60).
+1. **Project**: in one sentence, what is it and for whom? Type (app, lib, service, monorepo, infra, data/ML)?
+2. **Commands**: setup, build, run a single isolated test, run everything, lint, typecheck. Is there a non-standard manager (`uv`, `bun`, `pnpm`...)?
+3. **Non-default conventions**: what does the team do differently from the language/framework default?
+4. **Pitfalls**: what has already gone wrong with agents or new people? What looks wrong but is intentional?
+5. **Boundaries**: what must the agent never do (edit generated files, migrations, deploy, new dependencies, touch secrets)? And what requires confirmation first?
+6. **Testing**: policy (TDD, mocks forbidden, minimum coverage, slow/flaky tests to avoid)?
+7. **Git/PR**: branch pattern, commits, mandatory CI checks, who reviews?
+8. **Environment**: relevant services, database, variables, Docker, network/permission restrictions?
+9. **Existing docs**: which documents should the agent read *on demand* (architecture, ADRs, runbooks)?
+10. **Monorepo**: are there subfolders with their own rules that warrant a nested `AGENTS.md`?
+11. **Meta**: file language, line budget (default 60).
 
-## Regras de escrita (Fase 3)
-- Prefixo 100% estático: sem timestamps, branch atual, hash de commit ou status dinâmico (preserva _prompt caching_).
-- Imperativo, curto, uma ideia por bullet.
-- Comandos exatos, copiáveis, testados e com flags; inclua um comando para validar **um arquivo/teste** (feedback barato).
-- Ponteiros (`caminho/arquivo`) verificados no repositório em vez de trechos de código ou esquemas copiados.
-- Fluxos multi-etapa como lista numerada; decisões `"se X, faça Y"` como bullets curtos.
-- Nada de: visão geral longa, árvore de diretórios, guia de estilo que o linter já cobre, trechos/mocks de código, instruções cognitivas genéricas (_"pense passo a passo"_), setup único de desenvolvedor já documentado no README, segredos ou nomes de ferramentas de um único harness.
+## Writing rules (Phase 3)
+- 100% static prefix: no timestamps, current branch, commit hash, or dynamic status (preserves _prompt caching_).
+- Imperative, concise, one idea per bullet.
+- Exact, copyable, tested commands with flags; include a command to validate **one file/test** (cheap feedback).
+- Pointers (`path/to/file`) verified in the repository instead of copied code snippets or schemas.
+- Multi-step flows as a numbered list; `"if X, do Y"` decisions as short bullets.
+- None of: long overview, directory tree, style guide the linter already covers, code snippets/mocks, generic cognitive instructions (_"think step by step"_), one-time developer setup already documented in the README, secrets, or tool names of a single harness.
 
-## Modelo de `AGENTS.md`
-Omita seções vazias:
+## `AGENTS.md` template
+Omit empty sections:
 
 ```markdown
-# <Projeto>
-<1–2 linhas: o que é + stack, só se não óbvio>
+# <Project>
+<1–2 lines: what it is + stack, only if not obvious>
 
-## Comandos de verificação
-- Teste de um arquivo: `...`
-- Testes (tudo): `...`
+## Verification commands
+- Single-file test: `...`
+- Tests (all): `...`
 - Lint/typecheck: `...`
 - Build: `...`
 
-## Mapa do repositório (ler sob demanda)
-- <tema/módulo>: `docs/...` — quando ler
+## Repository map (read on demand)
+- <topic/module>: `docs/...` — when to read
 
-## Restrições e armadilhas
-- Sempre: ...
-- Pergunte antes: ...
-- Nunca: ...
-- Armadilha: ...
+## Constraints and pitfalls
+- Always: ...
+- Ask first: ...
+- Never: ...
+- Pitfall: ...
 
-## Portão de conclusão
-- Antes de concluir, rode `...` e relate apenas validações realmente executadas.
+## Completion gate
+- Before finishing, run `...` and report only validations actually executed.
 ```

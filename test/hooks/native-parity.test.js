@@ -33,8 +33,8 @@ test('native hook: plugin-agent-guard applies guards by agent_type', { skip: !fs
   try {
     const read151 = { agent_id: 'a1', session_id: 'session-fixture', tool_use_id: 'read-denied',
       tool_name: 'Read', tool_input: { limit: 151 } };
-    for (const agente of ['assayer', 'sentinel', 'scout', 'witness']) {
-      const deny = runHook('plugin-agent-guard', { ...read151, agent_type: `oathbound:${agente}` }, env);
+    for (const role of ['assayer', 'sentinel', 'scout', 'witness']) {
+      const deny = runHook('plugin-agent-guard', { ...read151, agent_type: `oathbound:${role}` }, env);
       assert.equal(deny.status, 0);
       const out = JSON.parse(deny.stdout);
       assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
@@ -42,7 +42,7 @@ test('native hook: plugin-agent-guard applies guards by agent_type', { skip: !fs
 
       const allow = runHook(
         'plugin-agent-guard',
-        { ...read151, agent_type: `oathbound:${agente}`, tool_use_id: 'read-allowed', tool_input: { limit: 150 } },
+        { ...read151, agent_type: `oathbound:${role}`, tool_use_id: 'read-allowed', tool_input: { limit: 150 } },
         env
       );
       assert.equal(allow.status, 0);
@@ -50,15 +50,15 @@ test('native hook: plugin-agent-guard applies guards by agent_type', { skip: !fs
     }
 
     const commit = { agent_id: 'a2', tool_name: 'Bash', tool_input: { command: 'git commit -m x' } };
-    for (const agente of ['smith', 'scribe', 'witness']) {
-      const deny = runHook('plugin-agent-guard', { ...commit, agent_type: `oathbound:${agente}` }, env);
+    for (const role of ['smith', 'scribe', 'witness']) {
+      const deny = runHook('plugin-agent-guard', { ...commit, agent_type: `oathbound:${role}` }, env);
       const out = JSON.parse(deny.stdout);
       assert.equal(out.hookSpecificOutput.permissionDecision, 'deny');
       assert.match(out.hookSpecificOutput.permissionDecisionReason, /commit/);
 
       const allow = runHook(
         'plugin-agent-guard',
-        { ...commit, agent_type: `oathbound:${agente}`, tool_input: { command: 'git status' } },
+        { ...commit, agent_type: `oathbound:${role}`, tool_input: { command: 'git status' } },
         env
       );
       assert.equal(allow.stdout, '');
@@ -73,19 +73,19 @@ test('native hook: plugin-agent-guard applies guards by agent_type', { skip: !fs
     assert.equal(witnessCheck.status, 0);
     assert.equal(witnessCheck.stdout, '');
 
-    const other = runHook('plugin-agent-guard', { ...read151, agent_type: 'outro:scout' }, env);
+    const other = runHook('plugin-agent-guard', { ...read151, agent_type: 'other:scout' }, env);
     assert.equal(other.stdout, '');
 
     const invalid = runHook('plugin-agent-guard', '{not-json', env);
     assert.equal(JSON.parse(invalid.stdout).hookSpecificOutput.permissionDecision, 'deny');
     const rows = fs.readFileSync(path.join(tmpDir, 'agent-audit.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
-    const scout = rows.filter(row => row.agente === 'oathbound:scout');
-    assert.deepEqual(scout.map(row => [row.tool_use_id, row.bloqueado === true]), [
+    const scout = rows.filter(row => row.agent === 'oathbound:scout');
+    assert.deepEqual(scout.map(row => [row.tool_use_id, row.blocked === true]), [
       ['read-denied', true], ['read-allowed', false],
     ]);
     const version = fs.readFileSync(path.resolve(__dirname, '../../VERSION'), 'utf8').trim();
-    assert.ok(scout.every(row => row.tentativa === true && row.sessao_id === 'session-fixture'
-      && row.modo_instalacao === 'plugin' && row.produtor.versao === version));
+    assert.ok(scout.every(row => row.attempt === true && row.session_id === 'session-fixture'
+      && row.install_mode === 'plugin' && row.producer.version === version));
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -115,7 +115,7 @@ test('native hook: plugin-loop-guard refuses the fourth identical call', { skip:
     assert.equal(before({}, noData).stdout, '');
     assert.equal(runHook('plugin-loop-guard', '{not-json', env).stdout, '');
     const rows = fs.readFileSync(path.join(tmpDir, 'agent-audit.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
-    assert.deepEqual(rows.map(row => [row.bloqueado, row.motivo]), [[true, 'chamada_repetida']]);
+    assert.deepEqual(rows.map(row => [row.blocked, row.reason]), [[true, 'repeated_call']]);
     runHook('plugin-loop-guard', { ...call, hook_event_name: 'SubagentStop' }, env);
     assert.equal(before().stdout, '');
   } finally {
@@ -144,9 +144,9 @@ test('native hook: agent-audit writes a JSONL line without stdout', { skip: !fs.
     assert.equal(lines.length, 1);
     const rec = JSON.parse(lines[0]);
     assert.equal(rec.agent_id, 'sub-42');
-    assert.equal(rec.agente, 'oathbound:scout');
-    assert.equal(rec.sessao, 'abcdef12');
-    assert.equal(rec.ferramenta, 'Read');
+    assert.equal(rec.agent, 'oathbound:scout');
+    assert.equal(rec.session, 'abcdef12');
+    assert.equal(rec.tool, 'Read');
     assert.equal(rec.tool_use_id, 'tu-99');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -167,7 +167,7 @@ test('Codex hooks record lifecycle and block only the evaluated command', { skip
   }
   const records = fs.readFileSync(path.join(dir, 'agent-audit.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
   assert.deepEqual(records.map(record => record.agent_id), ['sub-42', 'sub-42']);
-  assert.deepEqual(records.map(record => record.ferramenta), events);
+  assert.deepEqual(records.map(record => record.tool), events);
   const bash = command => ({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
   const allowed = runHook('destructive-guard', bash('git status'), env);
   assert.equal(allowed.status, 0);
@@ -190,6 +190,6 @@ test('Codex hooks record lifecycle and block only the evaluated command', { skip
   assert.equal(decision.permissionDecision, 'deny');
   assert.match(decision.permissionDecisionReason, /Oathbound subagent guard.*Matched the git commit rule/);
   const block = JSON.parse(fs.readFileSync(path.join(dir, 'state', 'agent-audit.jsonl'), 'utf8'));
-  assert.equal(block.sessao_id, 'parent');
-  assert.equal(block.bloqueado, true);
+  assert.equal(block.session_id, 'parent');
+  assert.equal(block.blocked, true);
 });

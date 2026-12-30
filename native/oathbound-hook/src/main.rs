@@ -1,6 +1,6 @@
 mod guards;
 
-use guards::audit::{registrar, registrar_evento, registrar_falha, AuditExtra, AuditSource};
+use guards::audit::{record, record_event, record_failure, AuditExtra, AuditSource};
 use guards::{destructive, loop_guard, read_size, readonly};
 use serde_json::{json, Value};
 use std::env;
@@ -19,7 +19,7 @@ fn read_stdin_limited(limit: usize) -> (String, bool) {
     (String::from_utf8_lossy(&buf).to_string(), false)
 }
 
-fn avaliar_plugin_agent_guard(payload: &Value) -> Option<String> {
+fn evaluate_plugin_agent_guard(payload: &Value) -> Option<String> {
     let agent_type = payload.get("agent_type").and_then(|v| v.as_str())?;
     match agent_type {
         "oathbound:assayer" | "oathbound:sentinel" => {
@@ -31,25 +31,25 @@ fn avaliar_plugin_agent_guard(payload: &Value) -> Option<String> {
                     .get("tool_input")
                     .and_then(|v| v.get("command"))
                     .and_then(|v| v.as_str());
-                if let Some(motivo) = readonly::avaliar(cmd) {
-                    return Some(motivo);
+                if let Some(reason) = readonly::evaluate(cmd) {
+                    return Some(reason);
                 }
             }
-            read_size::avaliar(payload)
+            read_size::evaluate(payload)
         }
         "oathbound:scout" => {
             if payload.get("tool_name").and_then(|v| v.as_str()) == Some("Read") {
-                read_size::avaliar(payload)
+                read_size::evaluate(payload)
             } else {
                 None
             }
         }
-        "oathbound:smith" | "oathbound:scribe" => destructive::avaliar(payload),
+        "oathbound:smith" | "oathbound:scribe" => destructive::evaluate(payload),
         "oathbound:witness" => {
             if payload.get("tool_name").and_then(|v| v.as_str()) == Some("Read") {
-                read_size::avaliar(payload)
+                read_size::evaluate(payload)
             } else {
-                destructive::avaliar(payload)
+                destructive::evaluate(payload)
             }
         }
         _ => None,
@@ -67,10 +67,10 @@ fn emit_deny(reason: &str) {
     let _ = io::stdout().write_all(out.to_string().as_bytes());
 }
 
-fn run_guard(motivo_audit: &'static str, eval: fn(&Value) -> Option<String>, source: AuditSource) {
+fn run_guard(audit_reason: &'static str, eval: fn(&Value) -> Option<String>, source: AuditSource) {
     let (raw, _) = read_stdin_limited(MAX_STDIN_AUDIT);
     let mut payload = Value::Null;
-    let motivo = match serde_json::from_str::<Value>(&raw) {
+    let reason = match serde_json::from_str::<Value>(&raw) {
         Ok(v) if v.is_object() => {
             payload = v;
             eval(&payload)
@@ -82,13 +82,13 @@ fn run_guard(motivo_audit: &'static str, eval: fn(&Value) -> Option<String>, sou
             .get("agent_type")
             .and_then(Value::as_str)
             .is_some_and(|name| name.starts_with("oathbound:"));
-    if motivo.is_some() || plugin_decision {
-        registrar_evento(
+    if reason.is_some() || plugin_decision {
+        record_event(
             &payload,
             Some(AuditExtra {
-                bloqueado: motivo.is_some(),
-                motivo: motivo.as_ref().map(|_| motivo_audit),
-                erro: None,
+                blocked: reason.is_some(),
+                reason: reason.as_ref().map(|_| audit_reason),
+                error: None,
             }),
             if plugin_decision {
                 AuditSource::ClaudePlugin
@@ -99,23 +99,23 @@ fn run_guard(motivo_audit: &'static str, eval: fn(&Value) -> Option<String>, sou
             },
         );
     }
-    if let Some(reason) = motivo {
+    if let Some(reason) = reason {
         emit_deny(&reason);
     }
 }
 
-fn avaliar_readonly_payload(payload: &Value) -> Option<String> {
+fn evaluate_readonly_payload(payload: &Value) -> Option<String> {
     let cmd = payload
         .get("tool_input")
         .and_then(|v| v.get("command"))
         .and_then(|v| v.as_str());
-    readonly::avaliar(cmd)
+    readonly::evaluate(cmd)
 }
 
 fn run_plugin_agent_guard() {
     run_guard(
-        "politica_do_agente",
-        avaliar_plugin_agent_guard,
+        "agent_policy",
+        evaluate_plugin_agent_guard,
         AuditSource::ClaudePlugin,
     );
 }
@@ -134,12 +134,12 @@ fn run_plugin_loop_guard() {
     };
     let root = std::path::Path::new(&data).join("loop-history");
     if let Some(reason) = loop_guard::handle(&payload, &root) {
-        registrar_evento(
+        record_event(
             &payload,
             Some(AuditExtra {
-                bloqueado: true,
-                motivo: Some("chamada_repetida"),
-                erro: None,
+                blocked: true,
+                reason: Some("repeated_call"),
+                error: None,
             }),
             AuditSource::ClaudePlugin,
         );
@@ -149,25 +149,25 @@ fn run_plugin_loop_guard() {
 
 fn run_readonly_guard() {
     run_guard(
-        "somente_leitura",
-        avaliar_readonly_payload,
+        "read_only",
+        evaluate_readonly_payload,
         AuditSource::Unspecified,
     );
 }
 
 fn run_read_size_guard() {
     run_guard(
-        "limite_de_leitura",
-        read_size::avaliar,
+        "read_limit",
+        read_size::evaluate,
         AuditSource::Unspecified,
     );
 }
 
 fn run_destructive_guard() {
     run_guard(
-        "acao_destrutiva",
+        "destructive_action",
         |payload| {
-            destructive::avaliar(payload)
+            destructive::evaluate(payload)
                 .map(|reason| format!("Oathbound command guard blocked this request. {reason}"))
         },
         AuditSource::Unspecified,
@@ -181,22 +181,22 @@ fn evaluate_codex_subagent_guard(payload: &Value) -> Option<String> {
     {
         return None;
     }
-    destructive::avaliar(payload)
+    destructive::evaluate(payload)
         .map(|reason| format!("Oathbound subagent guard blocked this request. {reason}"))
 }
 
 fn run_agent_audit() {
     let (raw, oversized) = read_stdin_limited(MAX_STDIN_AUDIT);
     if oversized {
-        registrar_falha(&raw, "stdin_grande");
+        record_failure(&raw, "stdin_oversized");
         return;
     }
     match serde_json::from_str::<Value>(&raw) {
         Ok(v) if v.is_object() => {
-            registrar(&v, None);
+            record(&v, None);
         }
         _ => {
-            registrar_falha(&raw, "json_invalido");
+            record_failure(&raw, "json_invalid");
         }
     }
 }
@@ -213,7 +213,7 @@ fn run_codex_agent_audit() {
             _ => return,
         };
         payload["tool_name"] = json!(event);
-        registrar_evento(&payload, None, AuditSource::Codex);
+        record_event(&payload, None, AuditSource::Codex);
     }
 }
 
@@ -226,7 +226,7 @@ fn main() {
         "read-size-guard" => run_read_size_guard(),
         "destructive-guard" => run_destructive_guard(),
         "codex-subagent-guard" => run_guard(
-            "acao_destrutiva",
+            "destructive_action",
             evaluate_codex_subagent_guard,
             AuditSource::Codex,
         ),
@@ -256,7 +256,7 @@ mod tests {
                 "tool_input": { "command": command }
             });
             assert!(evaluate_codex_subagent_guard(&payload).is_none());
-            assert!(destructive::avaliar(&payload).is_some());
+            assert!(destructive::evaluate(&payload).is_some());
             payload["agent_id"] = json!("agent-1");
             payload["agent_type"] = json!("smith");
             assert!(evaluate_codex_subagent_guard(&payload).is_some());
@@ -274,7 +274,7 @@ mod tests {
                 "tool_input": { "file_path": "a.js", "limit": 151 }
             });
             assert!(
-                avaliar_plugin_agent_guard(&p).is_some(),
+                evaluate_plugin_agent_guard(&p).is_some(),
                 "expected deny for {agent}"
             );
         }
@@ -287,7 +287,7 @@ mod tests {
             "tool_name": "Bash",
             "tool_input": { "command": "git status" }
         });
-        assert!(avaliar_plugin_agent_guard(&safe).is_none());
+        assert!(evaluate_plugin_agent_guard(&safe).is_none());
 
         for agent in ["oathbound:smith", "oathbound:scribe"] {
             let commit = json!({
@@ -296,17 +296,17 @@ mod tests {
                 "tool_input": { "command": "git commit -m x" }
             });
             assert!(
-                avaliar_plugin_agent_guard(&commit).is_some(),
+                evaluate_plugin_agent_guard(&commit).is_some(),
                 "expected deny for {agent}"
             );
         }
 
         let other = json!({
-            "agent_type": "outro:scout",
+            "agent_type": "other:scout",
             "tool_name": "Read",
             "tool_input": { "file_path": "a.js", "limit": 999 }
         });
-        assert!(avaliar_plugin_agent_guard(&other).is_none());
+        assert!(evaluate_plugin_agent_guard(&other).is_none());
     }
 
     #[test]
@@ -324,12 +324,12 @@ mod tests {
         for cmd in cases {
             let p = json!({ "tool_name": "Bash", "tool_input": { "command": cmd } });
             assert!(
-                destructive::avaliar(&p).is_some(),
+                destructive::evaluate(&p).is_some(),
                 "expected deny for {cmd}"
             );
         }
         let safe = json!({ "tool_name": "Bash", "tool_input": { "command": "cargo test -q" } });
-        assert!(destructive::avaliar(&safe).is_none());
+        assert!(destructive::evaluate(&safe).is_none());
     }
 
     #[test]
@@ -341,7 +341,7 @@ mod tests {
                 "tool_input": { "command": "Remove-Item README.md" }
             });
             assert!(
-                avaliar_plugin_agent_guard(&mutate).is_some(),
+                evaluate_plugin_agent_guard(&mutate).is_some(),
                 "expected PowerShell readonly deny for {agent}"
             );
 
@@ -351,7 +351,7 @@ mod tests {
                 "tool_input": { "command": "Get-Content README.md" }
             });
             assert!(
-                avaliar_plugin_agent_guard(&unbounded).is_some(),
+                evaluate_plugin_agent_guard(&unbounded).is_some(),
                 "expected PowerShell read_size deny for {agent}"
             );
 
@@ -361,7 +361,7 @@ mod tests {
                 "tool_input": { "command": "git status --short" }
             });
             assert!(
-                avaliar_plugin_agent_guard(&safe).is_none(),
+                evaluate_plugin_agent_guard(&safe).is_none(),
                 "expected safe PowerShell command allowed for {agent}"
             );
         }

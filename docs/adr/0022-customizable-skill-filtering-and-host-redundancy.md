@@ -6,7 +6,7 @@ consulted: []
 informed: []
 ---
 
-<!-- Guide: docs/adr/como-escrever-adr.md. Target reading time: 5 to 10 minutes. -->
+<!-- Guide: docs/adr/how-to-write-adrs.md. Target reading time: 5 to 10 minutes. -->
 
 # 0022 - Customizable Skill Filtering and Host-Native Preference
 

@@ -22,7 +22,7 @@ Governance package for coding agents (subagents, hooks, skills) shipped as Claud
 - Consumer independence: keep this repo free of consumer project rules, hosts, paths, and secrets.
 - Repo skills and agents are under development: inspect, edit, and validate them, never run them unless the user asks (use global skills and subagents for repo work).
 - Ask before: changing CI/CD, secrets, dependencies, or infrastructure; commit, push, tag, delete (an explicit request naming the action or goal counts as approval).
-- ADR required for architecture, contract, data, auth, infra, cost, or dependency decisions (`docs/adr/adr-template.md`, `docs/adr/como-escrever-adr.md`).
+- ADR required for architecture, contract, data, auth, infra, cost, or dependency decisions (`docs/adr/adr-template.md`, `docs/adr/how-to-write-adrs.md`).
 - Never overwrite existing user installations (preserve local edits, show upgrade diff) or move/delete a pushed tag (ship a new pre-release such as `0.50.0-alpha.N`).
 - Use Conventional Commits (`feat(hooks): ...`). Behavior changes update `VERSION`, `CHANGELOG.md`, and matching docs in one delivery; use `tools/bump-version.cjs` so `VERSION` and the three manifests match.
 - Release = tag `v<VERSION>` pushed to `main` (`release.yml` fails if tag and `VERSION` differ; `native-hooks.yml` builds per-platform binaries).

@@ -804,7 +804,7 @@
     if (!data.drivers || !data.candidates || !data.candidates.length) throw new Error("Missing 'drivers' or 'candidates' in the JSON.");
     initWeights();
     state.cand = (data.candidates.filter(function (c) { return c.recommended; })[0] || data.candidates[0]).id;
-    document.title = (data.project || "Arquitetura") + " — architecture view";
+    document.title = (data.project || "Architecture") + " — architecture view";
     document.getElementById("title").textContent = data.project || "Architecture view";
     var meta = document.getElementById("meta");
     if (data.example) meta.appendChild(h("span", { class: "badge example", text: "EXAMPLE — fictional data" }));

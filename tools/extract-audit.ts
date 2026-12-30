@@ -6,21 +6,21 @@ import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 
 type Cli = 'claude' | 'codex' | 'agy' | 'antigravity-desktop';
-type Kind = 'chamada' | 'bloqueio' | 'erro-auditoria' | 'inicio' | 'fim' | 'invocacao';
+type Kind = 'call' | 'block' | 'audit-error' | 'start' | 'end' | 'invocation';
 type Row = Record<string, unknown>;
 type Source = { cli: Cli; root: string; path: string; session?: string };
 type Event = {
-  cli: Cli; tipo: Kind; timestamp: string; agente: string | null;
-  sessao: string | null; agente_id: string | null; chamada_id: string | null;
-  ferramenta: string | null; atribuicao: 'confirmada' | 'compativel-por-nome' | 'desconhecida';
-  sessao_filha?: string;
-  correlacao_filha?: 'confirmada' | 'ambigua' | 'sem_evidencia';
-  evidencia_filha?: { metodo: 'criacao_adjacente' | 'criacao_no_turno'; fonte: number; linha: number };
-  produtor?: { nome: 'oathbound'; versao: string; modo: 'plugin' | null };
-  sessao_id?: string;
-  tentativa?: true;
-  motivo?: string;
-  origem: { fonte: number; linha: number; indice?: number };
+  cli: Cli; type: Kind; timestamp: string; agent: string | null;
+  session: string | null; agent_id: string | null; call_id: string | null;
+  tool: string | null; attribution: 'confirmed' | 'name-match' | 'unknown';
+  child_session?: string;
+  child_correlation?: 'confirmed' | 'ambiguous' | 'no_evidence';
+  child_evidence?: { method: 'adjacent_creation' | 'same_turn_creation'; source: number; line: number };
+  producer?: { name: 'oathbound'; version: string; mode: 'plugin' | null };
+  session_id?: string;
+  attempt?: true;
+  reason?: string;
+  origin: { source: number; line: number; index?: number };
 };
 
 const token = (value: unknown) =>
@@ -78,22 +78,22 @@ async function agyCoverage(root: string, transcripts: Source[],
     .filter(file => file.isFile() && file.name.endsWith('.db')).map(file => basename(file.name, '.db')));
   const transcriptIds = new Set(transcripts.map(source => source.session));
   const ids = new Set<string>();
-  const counts = { lidas: 0, invalidas: 0, sem_data: 0, fora_periodo: 0,
-    com_id: 0, sem_id: 0 };
+  const counts = { read: 0, invalid: 0, missing_date: 0, outside_period: 0,
+    with_id: 0, without_id: 0 };
   const stream = createReadStream(join(root, 'history.jsonl'), { encoding: 'utf8' });
   const lines = createInterface({ input: stream, crlfDelay: Infinity });
   try {
     for await (const line of lines) {
-      counts.lidas++;
+      counts.read++;
       let row: unknown;
-      try { row = JSON.parse(line.trim()); } catch { counts.invalidas++; continue; }
-      if (!record(row)) { counts.invalidas++; continue; }
+      try { row = JSON.parse(line.trim()); } catch { counts.invalid++; continue; }
+      if (!record(row)) { counts.invalid++; continue; }
       const time = new Date(typeof row.timestamp === 'number' ? row.timestamp : NaN);
-      if (!Number.isFinite(time.getTime())) { counts.sem_data++; continue; }
-      if (!inPeriod(time.toISOString(), localDate, from, to)) { counts.fora_periodo++; continue; }
+      if (!Number.isFinite(time.getTime())) { counts.missing_date++; continue; }
+      if (!inPeriod(time.toISOString(), localDate, from, to)) { counts.outside_period++; continue; }
       const id = token(row.conversationId);
-      if (!id) { counts.sem_id++; continue; }
-      counts.com_id++;
+      if (!id) { counts.without_id++; continue; }
+      counts.with_id++;
       ids.add(id);
     }
   } finally {
@@ -101,57 +101,57 @@ async function agyCoverage(root: string, transcripts: Source[],
     stream.destroy();
   }
   return {
-    arquivo: 'antigravity-cli/history.jsonl', ...counts,
-    conversas_distintas: ids.size,
-    conversas_com_banco: [...ids].filter(id => databases.has(id)).length,
-    conversas_com_transcript: [...ids].filter(id => transcriptIds.has(id)).length,
+    file: 'antigravity-cli/history.jsonl', ...counts,
+    distinct_conversations: ids.size,
+    conversations_with_database: [...ids].filter(id => databases.has(id)).length,
+    conversations_with_transcript: [...ids].filter(id => transcriptIds.has(id)).length,
   };
 }
 
-function readAudit(cli: 'claude' | 'codex', row: Row, time: string, origem: Event['origem'],
+function readAudit(cli: 'claude' | 'codex', row: Row, time: string, origin: Event['origin'],
                    known: ReadonlySet<string>): Event {
-  const agente = token(row.agente);
-  const ferramenta = token(row.ferramenta);
-  let tipo: Kind = 'chamada';
-  if (row.erro) tipo = 'erro-auditoria';
-  else if (row.bloqueado === true) tipo = 'bloqueio';
-  else if (cli === 'codex' && ferramenta === 'SubagentStart') tipo = 'inicio';
-  else if (cli === 'codex' && ferramenta === 'SubagentStop') tipo = 'fim';
-  const version = record(row.produtor) && row.produtor.nome === 'oathbound'
-    ? token(row.produtor.versao) : null;
-  const sessionId = token(row.sessao_id);
-  const reason = tipo === 'bloqueio' ? token(row.motivo) : null;
+  const agent = token(row.agent);
+  const tool = token(row.tool);
+  let type: Kind = 'call';
+  if (row.error) type = 'audit-error';
+  else if (row.blocked === true) type = 'block';
+  else if (cli === 'codex' && tool === 'SubagentStart') type = 'start';
+  else if (cli === 'codex' && tool === 'SubagentStop') type = 'end';
+  const version = record(row.producer) && row.producer.name === 'oathbound'
+    ? token(row.producer.version) : null;
+  const sessionId = token(row.session_id);
+  const reason = type === 'block' ? token(row.reason) : null;
   return {
-    cli, tipo, timestamp: time, agente, sessao: token(row.sessao),
-    agente_id: token(row.agent_id), chamada_id: token(row.tool_use_id), ferramenta, origem,
-    atribuicao: agente?.startsWith('oathbound:') && known.has(agente.slice('oathbound:'.length))
-      ? 'confirmada' : agente && known.has(agente) ? 'compativel-por-nome' : 'desconhecida',
-    ...(version ? { produtor: { nome: 'oathbound' as const, versao: version,
-      modo: row.modo_instalacao === 'plugin' ? 'plugin' as const : null } } : {}),
-    ...(sessionId ? { sessao_id: sessionId } : {}),
-    ...(version && cli === 'claude' && row.tentativa === true && row.modo_instalacao === 'plugin'
-      && (tipo === 'chamada' || tipo === 'bloqueio') ? { tentativa: true as const } : {}),
-    ...(reason ? { motivo: reason } : {}),
+    cli, type, timestamp: time, agent, session: token(row.session),
+    agent_id: token(row.agent_id), call_id: token(row.tool_use_id), tool, origin,
+    attribution: agent?.startsWith('oathbound:') && known.has(agent.slice('oathbound:'.length))
+      ? 'confirmed' : agent && known.has(agent) ? 'name-match' : 'unknown',
+    ...(version ? { producer: { name: 'oathbound' as const, version,
+      mode: row.install_mode === 'plugin' ? 'plugin' as const : null } } : {}),
+    ...(sessionId ? { session_id: sessionId } : {}),
+    ...(version && cli === 'claude' && row.attempt === true && row.install_mode === 'plugin'
+      && (type === 'call' || type === 'block') ? { attempt: true as const } : {}),
+    ...(reason ? { reason } : {}),
   };
 }
 
-function readInvocations(source: Source, row: Row, time: string, origem: Event['origem'],
+function readInvocations(source: Source, row: Row, time: string, origin: Event['origin'],
                          known: ReadonlySet<string>): Event[] {
   if (!Array.isArray(row.tool_calls)) return [];
   const subagentCount = row.tool_calls.filter(
     (call: unknown) => record(call) && call.name === 'invoke_subagent'
   ).length;
   const singleSubagent = subagentCount === 1;
-  return row.tool_calls.flatMap((call: unknown, indice): Event[] => {
+  return row.tool_calls.flatMap((call: unknown, index): Event[] => {
     if (!record(call) || call.name !== 'invoke_subagent') return [];
     const name = record(call.args) ? call.args.TypeName : null;
-    const agente = token(typeof name === 'string' ? name.trim().replace(/^"(.+)"$/, '$1') : name);
+    const agent = token(typeof name === 'string' ? name.trim().replace(/^"(.+)"$/, '$1') : name);
     return [{
-      cli: source.cli, tipo: 'invocacao', timestamp: time, agente, sessao: source.session ?? null,
-      agente_id: null, chamada_id: token(call.id), ferramenta: 'invoke_subagent',
-      correlacao_filha: singleSubagent ? 'sem_evidencia' : 'ambigua',
-      atribuicao: agente && known.has(agente) ? 'compativel-por-nome' : 'desconhecida',
-      origem: { ...origem, indice },
+      cli: source.cli, type: 'invocation', timestamp: time, agent, session: source.session ?? null,
+      agent_id: null, call_id: token(call.id), tool: 'invoke_subagent',
+      child_correlation: singleSubagent ? 'no_evidence' : 'ambiguous',
+      attribution: agent && known.has(agent) ? 'name-match' : 'unknown',
+      origin: { ...origin, index },
     }];
   });
 }
@@ -165,24 +165,24 @@ function createdChild(row: Row) {
 
 async function extract(source: Source, id: number, groups: Map<Cli, Event[]>,
                        known: ReadonlySet<string>, localDate: Intl.DateTimeFormat, from: string, to: string) {
-  const counts = { lidas: 0, vazias: 0, invalidas: 0, sem_data: 0, fora_periodo: 0,
-    sem_evento: 0, com_evento: 0, eventos: 0 };
+  const counts = { read: 0, empty: 0, invalid: 0, missing_date: 0, outside_period: 0,
+    without_event: 0, with_event: 0, events: 0 };
   const stream = createReadStream(join(source.root, source.path), { encoding: 'utf8' });
   const lines = createInterface({ input: stream, crlfDelay: Infinity });
   const isAudit = source.cli === 'claude' || source.cli === 'codex';
   const seenChildren = new Set<string>();
   let pending: {
     event: Event; minStep: number; maxStep: number;
-    method: 'criacao_adjacente' | 'criacao_no_turno';
+    method: 'adjacent_creation' | 'same_turn_creation';
   } | undefined;
   try {
     for await (const raw of lines) {
-      counts.lidas++;
+      counts.read++;
       const line = raw.trim();
-      if (!line) { counts.vazias++; continue; }
+      if (!line) { counts.empty++; continue; }
       let row: unknown;
-      try { row = JSON.parse(line); } catch { counts.invalidas++; continue; }
-      if (!record(row)) { counts.invalidas++; continue; }
+      try { row = JSON.parse(line); } catch { counts.invalid++; continue; }
+      if (!record(row)) { counts.invalid++; continue; }
       if (pending && (Array.isArray(row.tool_calls) ||
           (typeof row.step_index === 'number' && row.step_index > pending.maxStep))) {
         pending = undefined;
@@ -194,57 +194,57 @@ async function extract(source: Source, id: number, groups: Map<Cli, Event[]>,
           if (pending && typeof row.step_index === 'number' &&
               row.step_index >= pending.minStep && row.step_index <= pending.maxStep &&
               child !== source.session) {
-            pending.event.sessao_filha = child;
-            pending.event.correlacao_filha = 'confirmada';
-            pending.event.evidencia_filha = { metodo: pending.method, fonte: id, linha: counts.lidas };
+            pending.event.child_session = child;
+            pending.event.child_correlation = 'confirmed';
+            pending.event.child_evidence = { method: pending.method, source: id, line: counts.read };
             pending = undefined;
           }
         }
       }
       const time = timestamp(isAudit ? row.ts : row.created_at);
-      if (!time) { counts.sem_data++; continue; }
-      if (!inPeriod(time, localDate, from, to)) { counts.fora_periodo++; continue; }
-      const origem = { fonte: id, linha: counts.lidas };
-      if (isAudit && typeof row.ferramenta !== 'string' && !row.erro) { counts.sem_evento++; continue; }
+      if (!time) { counts.missing_date++; continue; }
+      if (!inPeriod(time, localDate, from, to)) { counts.outside_period++; continue; }
+      const origin = { source: id, line: counts.read };
+      if (isAudit && typeof row.tool !== 'string' && !row.error) { counts.without_event++; continue; }
       const events = source.cli === 'claude' || source.cli === 'codex'
-        ? [readAudit(source.cli, row, time, origem, known)]
-        : readInvocations(source, row, time, origem, known);
-      if (events.length === 1 && events[0].correlacao_filha === 'sem_evidencia' &&
+        ? [readAudit(source.cli, row, time, origin, known)]
+        : readInvocations(source, row, time, origin, known);
+      if (events.length === 1 && events[0].child_correlation === 'no_evidence' &&
           Array.isArray(row.tool_calls) &&
           typeof row.step_index === 'number' && Number.isSafeInteger(row.step_index)) {
         pending = {
           event: events[0],
           minStep: row.step_index + 1,
           maxStep: row.step_index + row.tool_calls.length,
-          method: row.tool_calls.length === 1 ? 'criacao_adjacente' : 'criacao_no_turno',
+          method: row.tool_calls.length === 1 ? 'adjacent_creation' : 'same_turn_creation',
         };
       }
-      if (!events.length) { counts.sem_evento++; continue; }
-      counts.com_evento++;
-      counts.eventos += events.length;
+      if (!events.length) { counts.without_event++; continue; }
+      counts.with_event++;
+      counts.events += events.length;
       groups.get(source.cli)!.push(...events);
     }
   } finally {
     lines.close();
     stream.destroy();
   }
-  return { id, cli: source.cli, arquivo: source.path, ...counts };
+  return { id, cli: source.cli, file: source.path, ...counts };
 }
 
 function countBy(values: (string | null)[]) {
   const counts = new Map<string, number>();
   for (const value of values) {
-    const key = value ?? '(ausente)';
+    const key = value ?? '(missing)';
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return Object.fromEntries(counts);
 }
 
 function summarizeBlockCorrelation(cli: Cli, events: Event[]) {
-  const calls = events.filter(event => event.tipo === 'chamada');
-  const blocks = events.filter(event => event.tipo === 'bloqueio');
-  const key = (event: Event) => event.sessao && event.agente_id && event.chamada_id
-    ? JSON.stringify([event.sessao, event.agente_id, event.chamada_id]) : null;
+  const calls = events.filter(event => event.type === 'call');
+  const blocks = events.filter(event => event.type === 'block');
+  const key = (event: Event) => event.session && event.agent_id && event.call_id
+    ? JSON.stringify([event.session, event.agent_id, event.call_id]) : null;
   const callIds = new Set(calls.map(key).filter(id => id !== null));
   const blockIds = new Set(blocks.map(key).filter(id => id !== null));
   const orphans = [...blockIds].filter(id => !callIds.has(id)).length;
@@ -253,89 +253,89 @@ function summarizeBlockCorrelation(cli: Cli, events: Event[]) {
   const canComputeRate = cli === 'claude' && callIds.size > 0 &&
     !withoutCallId && !withoutBlockId && !orphans;
   return {
-    chamadas_distintas_identificadas: callIds.size,
-    bloqueios_distintos_identificados: blockIds.size,
-    bloqueios_identificados_sem_chamada_na_janela: orphans,
-    chamadas_sem_chave: withoutCallId,
-    bloqueios_sem_chave: withoutBlockId,
-    denominador_taxa: canComputeRate ? callIds.size : null,
-    taxa: canComputeRate ? blockIds.size / callIds.size : null,
+    distinct_identified_calls: callIds.size,
+    distinct_identified_blocks: blockIds.size,
+    identified_blocks_without_call_in_window: orphans,
+    calls_without_key: withoutCallId,
+    blocks_without_key: withoutBlockId,
+    rate_denominator: canComputeRate ? callIds.size : null,
+    rate: canComputeRate ? blockIds.size / callIds.size : null,
   };
 }
 
 function summarize(cli: Cli, events: Event[]) {
   return {
-    eventos: events.length,
-    por_tipo: countBy(events.map(event => event.tipo)),
-    por_agente: countBy(events.map(event => event.agente)),
-    por_sessao: countBy(events.map(event => event.sessao)),
-    por_ferramenta: countBy(events.map(event => event.ferramenta)),
-    por_atribuicao: countBy(events.map(event => event.atribuicao)),
-    por_versao_produtor: countBy(events.map(event => event.produtor?.versao ?? null)),
-    por_modo_instalacao: countBy(events.map(event => event.produtor?.modo ?? null)),
-    sem_agente: events.filter(event => !event.agente).length,
-    sem_sessao: events.filter(event => !event.sessao).length,
-    invocacoes_sem_id: events.filter(event => event.tipo === 'invocacao' && !event.chamada_id).length,
+    events: events.length,
+    by_type: countBy(events.map(event => event.type)),
+    by_agent: countBy(events.map(event => event.agent)),
+    by_session: countBy(events.map(event => event.session)),
+    by_tool: countBy(events.map(event => event.tool)),
+    by_attribution: countBy(events.map(event => event.attribution)),
+    by_producer_version: countBy(events.map(event => event.producer?.version ?? null)),
+    by_install_mode: countBy(events.map(event => event.producer?.mode ?? null)),
+    without_agent: events.filter(event => !event.agent).length,
+    without_session: events.filter(event => !event.session).length,
+    invocations_without_id: events.filter(event => event.type === 'invocation' && !event.call_id).length,
     ...(cli === 'agy' || cli === 'antigravity-desktop' ? {
-      correlacao_sessoes_filhas: countBy(events.map(event => event.correlacao_filha ?? null)),
+      child_session_correlation: countBy(events.map(event => event.child_correlation ?? null)),
     } : {}),
-    ...(cli === 'claude' ? { decisoes_plugin: summarizePluginDecisions(events) } : {}),
-    correlacao_bloqueios: cli === 'claude' || cli === 'codex'
+    ...(cli === 'claude' ? { plugin_decisions: summarizePluginDecisions(events) } : {}),
+    block_correlation: cli === 'claude' || cli === 'codex'
       ? summarizeBlockCorrelation(cli, events)
       : null,
-    correlacao_por_coorte: cli === 'claude' || cli === 'codex' ? {
-      com_produtor: summarizeBlockCorrelation(cli, events.filter(event => event.produtor && !event.tentativa)),
-      legado: summarizeBlockCorrelation(cli, events.filter(event => !event.produtor)),
+    cohort_correlation: cli === 'claude' || cli === 'codex' ? {
+      with_producer: summarizeBlockCorrelation(cli, events.filter(event => event.producer && !event.attempt)),
+      legacy: summarizeBlockCorrelation(cli, events.filter(event => !event.producer)),
     } : null,
   };
 }
 
 function summarizePluginDecisions(events: Event[]) {
-  const decisions = events.filter(event => event.tentativa);
+  const decisions = events.filter(event => event.attempt);
   const keyed = new Map<string, Set<Kind>>();
   let unkeyed = 0;
   for (const event of decisions) {
-    if (!event.sessao_id || !event.agente_id || !event.chamada_id) {
+    if (!event.session_id || !event.agent_id || !event.call_id) {
       unkeyed++;
       continue;
     }
-    const key = JSON.stringify([event.sessao_id, event.agente_id, event.chamada_id]);
+    const key = JSON.stringify([event.session_id, event.agent_id, event.call_id]);
     const kinds = keyed.get(key) ?? new Set<Kind>();
-    kinds.add(event.tipo);
+    kinds.add(event.type);
     keyed.set(key, kinds);
   }
   const kinds = [...keyed.values()];
   const conflicting = kinds.filter(values => values.size > 1).length;
-  const blocked = kinds.filter(values => values.size === 1 && values.has('bloqueio')).length;
+  const blocked = kinds.filter(values => values.size === 1 && values.has('block')).length;
   const denominator = keyed.size && !unkeyed && !conflicting ? keyed.size : null;
   return {
-    registros: decisions.length,
-    sem_chave: unkeyed,
-    chaves_distintas: keyed.size,
-    registros_duplicados: decisions.length - unkeyed - kinds.reduce((total, values) => total + values.size, 0),
-    chaves_conflitantes: conflicting,
-    bloqueios_distintos: blocked,
-    denominador_taxa: denominator,
-    taxa: denominator === null ? null : blocked / denominator,
+    records: decisions.length,
+    without_key: unkeyed,
+    distinct_keys: keyed.size,
+    duplicate_records: decisions.length - unkeyed - kinds.reduce((total, values) => total + values.size, 0),
+    conflicting_keys: conflicting,
+    distinct_blocks: blocked,
+    rate_denominator: denominator,
+    rate: denominator === null ? null : blocked / denominator,
   };
 }
 
 async function main() {
   const { values } = parseArgs({
     options: {
-      inicio: { type: 'string' }, fim: { type: 'string' }, saida: { type: 'string' },
-      fuso: { type: 'string', default: 'America/Sao_Paulo' },
+      start: { type: 'string' }, end: { type: 'string' }, output: { type: 'string' },
+      timezone: { type: 'string', default: 'America/Sao_Paulo' },
       claude: { type: 'string' }, codex: { type: 'string' }, gemini: { type: 'string' },
     },
   });
-  const { inicio, fim, saida, fuso } = values;
+  const { start, end, output, timezone } = values;
   const validDate = (day?: string): day is string => !!day && /^\d{4}-\d{2}-\d{2}$/.test(day) &&
     timestamp(day + 'T00:00:00Z')?.slice(0, 10) === day;
-  if (!validDate(inicio) || !validDate(fim) || inicio > fim || !saida) {
-    throw new Error('Use --inicio YYYY-MM-DD --fim YYYY-MM-DD --saida <new directory>.');
+  if (!validDate(start) || !validDate(end) || start > end || !output) {
+    throw new Error('Use --start YYYY-MM-DD --end YYYY-MM-DD --output <new directory>.');
   }
   const localDate = new Intl.DateTimeFormat('en', {
-    timeZone: fuso, year: 'numeric', month: '2-digit', day: '2-digit',
+    timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
   });
   const home = homedir();
   const gemini = resolve(values.gemini ?? join(home, '.gemini'));
@@ -361,25 +361,25 @@ async function main() {
   const inventory = [];
   for (const source of sources) {
     inventory.push({
-      ...await extract(source, inventory.length + 1, groups, known, localDate, inicio, fim),
-      ...(source.session ? { raiz_antigravity: basename(source.root) } : {}),
+      ...await extract(source, inventory.length + 1, groups, known, localDate, start, end),
+      ...(source.session ? { antigravity_root: basename(source.root) } : {}),
     });
   }
   const events = [...groups.values()].flat().sort((a, b) => a.timestamp.localeCompare(b.timestamp) ||
-    a.origem.fonte - b.origem.fonte || a.origem.linha - b.origem.linha ||
-    (a.origem.indice ?? 0) - (b.origem.indice ?? 0));
+    a.origin.source - b.origin.source || a.origin.line - b.origin.line ||
+    (a.origin.index ?? 0) - (b.origin.index ?? 0));
   const metrics = {
-    versao_esquema: 1,
-    versao_extrator: (await readFile(join(repo, 'VERSION'), 'utf8')).trim(),
-    periodo: { inicio, fim, fuso },
-    fontes: inventory,
-    cobertura_historico_agy: await agyCoverage(join(gemini, 'antigravity-cli'),
-      sources.filter(source => source.cli === 'agy'), localDate, inicio, fim),
-    por_cli: Object.fromEntries([...groups].map(([cli, rows]) => [cli, summarize(cli, rows)])),
+    schema_version: 2,
+    extractor_version: (await readFile(join(repo, 'VERSION'), 'utf8')).trim(),
+    period: { start, end, timezone },
+    sources: inventory,
+    agy_history_coverage: await agyCoverage(join(gemini, 'antigravity-cli'),
+      sources.filter(source => source.cli === 'agy'), localDate, start, end),
+    by_cli: Object.fromEntries([...groups].map(([cli, rows]) => [cli, summarize(cli, rows)])),
   };
-  await mkdir(saida);
-  await writeFile(join(saida, 'eventos.jsonl'), events.map(event => JSON.stringify(event) + '\n').join(''));
-  await writeFile(join(saida, 'metricas.json'), JSON.stringify(metrics, null, 2) + '\n');
+  await mkdir(output);
+  await writeFile(join(output, 'events.jsonl'), events.map(event => JSON.stringify(event) + '\n').join(''));
+  await writeFile(join(output, 'metrics.json'), JSON.stringify(metrics, null, 2) + '\n');
   console.log(`${events.length} events from ${sources.length} files.`);
 }
 

@@ -26,7 +26,7 @@ Documentation, prompts and diagnostics use English. Existing file paths, command
 
    ![PreToolUse evaluates the tool and allows or blocks execution. Auditing records subagent events.](assets/readme-hooks.svg)
 
-5. **Telemetry, Reports and Prototypes:** Includes `audit-resumo`, cost and difficulty modules (`test/custo`, `test/dificuldade`) and inactive Jev prototypes (`claude/hooks/skill-suggest.js`, `test/jev/revisar-teste.js`) documented in ADRs [docs/adr/0001-sugestao-de-skill-com-jev.md](docs/adr/0001-sugestao-de-skill-com-jev.md), [docs/adr/0002-roteamento-de-subagentes-com-jev.md](docs/adr/0002-roteamento-de-subagentes-com-jev.md) and [docs/adr/0003-jev-revisao-de-testes.md](docs/adr/0003-jev-revisao-de-testes.md).
+5. **Telemetry, Reports and Prototypes:** Includes `audit-summary`, cost and difficulty modules (`test/cost`, `test/difficulty`) and inactive Jev prototypes (`claude/hooks/skill-suggest.js`, `test/jev/review-test.js`) documented in ADRs [docs/adr/0001-skill-suggestion-with-jev.md](docs/adr/0001-skill-suggestion-with-jev.md), [docs/adr/0002-subagent-routing-with-jev.md](docs/adr/0002-subagent-routing-with-jev.md) and [docs/adr/0003-jev-test-review.md](docs/adr/0003-jev-test-review.md).
 
 ---
 
@@ -66,7 +66,7 @@ In the Claude plugin, the hook applies guards by the `oathbound:<agent>` identif
 
 Use [create-workflow](skills/create-workflow/SKILL.md) to draft a reusable local recipe with validation gates and a resume point. It does not run the recipe or generate a native workflow.
 
-With Dynamic Workflows enabled in Claude, run `/oathbound:revisao-arquitetura` with the plugin or `/revisao-arquitetura` with a standalone installation. Provide the decision, modules and constraints. The workflow compares contracts, operations and migration. The fourth call checks references and gathers input for an ADR. Approve the decision before requesting implementation or an ADR record. If a perspective is missing, treat the synthesis as partial even when it contains a recommendation. If verification is unavailable, the raw findings are not verified.
+With Dynamic Workflows enabled in Claude, run `/oathbound:architecture-review` with the plugin or `/architecture-review` with a standalone installation. Provide the decision, modules and constraints. The workflow compares contracts, operations and migration. The fourth call checks references and gathers input for an ADR. Approve the decision before requesting implementation or an ADR record. If a perspective is missing, treat the synthesis as partial even when it contains a recommendation. If verification is unavailable, the raw findings are not verified.
 Source manifests are separate for each harness: [Claude Code](.claude-plugin/plugin.json), with its [marketplace](.claude-plugin/marketplace.json), and [Antigravity](.antigravity-plugin/plugin.json). To generate independent native packages, specify new directories inside the repository:
 
 ```sh
@@ -118,7 +118,7 @@ To enable optional hooks, place your platform's native binary on PATH as `oathbo
 Copy `setup/hooks.json` into `.codex/hooks.json` or append its entries to the existing file.
 Review and trust definitions with `/hooks`. The Bash guard applies to the entire session.
 Run authorized actions blocked by the guard in an external terminal.
-[Codex plugin ADR](docs/adr/0005-plugin-codex.md)
+[Codex plugin ADR](docs/adr/0005-codex-plugin.md)
 
 ### 3. Project and Environment Installer (`install.ts`)
 

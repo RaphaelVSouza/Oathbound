@@ -856,7 +856,7 @@ function install(options: InstallOptions) {
       }
     }
     if (!skipGlobalClaudePluginAssets) {
-      const workflow = 'revisao-arquitetura.js';
+      const workflow = 'architecture-review.js';
       const workflowSource = path.join(sourceRoot, 'workflows', workflow);
       if (fs.existsSync(workflowSource)) {
         plannedFiles.set(`.claude/workflows/${workflow}`, { content: fs.readFileSync(workflowSource) });

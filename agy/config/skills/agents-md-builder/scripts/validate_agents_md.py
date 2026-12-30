@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Valida um rascunho de AGENTS.md: orçamento de linhas, caminhos citados e segredos."""
+"""Validates an AGENTS.md draft: line budget, referenced paths, and secrets."""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ PATH_TOKEN_RE = re.compile(r"`([^`\n]+)`")
 
 
 def extract_candidate_paths(text: str) -> list[str]:
-    """Extrai caminhos relativos citados em backticks que parecem arquivos/diretórios locais."""
+    """Extracts relative paths cited in backticks that look like local files/directories."""
     candidates: list[str] = []
     for token in PATH_TOKEN_RE.findall(text):
         token = token.strip()
@@ -43,7 +43,7 @@ def extract_candidate_paths(text: str) -> list[str]:
             continue
         if "/" not in token and "\\" not in token:
             continue
-        # Ignora flags/comandos comuns com barra (ex: CI/CD, lint/typecheck)
+        # Ignore common flags/commands with a slash (e.g., CI/CD, lint/typecheck)
         if token.lower() in {"ci/cd", "lint/typecheck"}:
             continue
         candidates.append(token.rstrip(".,;:"))
@@ -57,9 +57,9 @@ def validate_agents_md(
     ceiling_lines: int = 80,
     hard_fail_lines: int = 150,
 ) -> int:
-    """Executa checagens e retorna 0 se aprovado, 1 se reprovado."""
+    """Runs the checks and returns 0 if passed, 1 if failed."""
     if not file_path.is_file():
-        print(f"ERROR: arquivo não encontrado: {file_path}", file=sys.stderr)
+        print(f"ERROR: file not found: {file_path}", file=sys.stderr)
         return 1
 
     content = file_path.read_text(encoding="utf-8")
@@ -70,21 +70,21 @@ def validate_agents_md(
     warnings: list[str] = []
 
     if line_count > hard_fail_lines:
-        errors.append(f"Orçamento excedido: {line_count} linhas (limite máximo {hard_fail_lines}; reprovado).")
+        errors.append(f"Budget exceeded: {line_count} lines (maximum limit {hard_fail_lines}; failed).")
     elif line_count > ceiling_lines:
-        warnings.append(f"Acima do teto recomendado: {line_count} linhas (teto {ceiling_lines}, padrão {target_lines}).")
+        warnings.append(f"Above the recommended ceiling: {line_count} lines (ceiling {ceiling_lines}, default {target_lines}).")
     elif line_count > target_lines:
-        warnings.append(f"Acima do padrão: {line_count} linhas (padrão {target_lines}, teto {ceiling_lines}).")
+        warnings.append(f"Above the default: {line_count} lines (default {target_lines}, ceiling {ceiling_lines}).")
 
     for name, pattern in SECRET_PATTERNS:
         for idx, line in enumerate(lines, start=1):
             if pattern.search(line):
-                errors.append(f"Possível segredo ({name}) na linha {idx}.")
+                errors.append(f"Possible secret ({name}) on line {idx}.")
 
     for name, pattern in DYNAMIC_PATTERNS:
         for idx, line in enumerate(lines, start=1):
             if pattern.search(line):
-                warnings.append(f"Possível conteúdo dinâmico ({name}) na linha {idx} — prejudica prompt caching.")
+                warnings.append(f"Possible dynamic content ({name}) on line {idx} — hurts prompt caching.")
 
     missing_paths: list[str] = []
     for cand in extract_candidate_paths(content):
@@ -92,26 +92,26 @@ def validate_agents_md(
         if not resolved.exists():
             missing_paths.append(cand)
     if missing_paths:
-        warnings.append("Caminhos citados não encontrados no repositório: " + ", ".join(missing_paths))
+        warnings.append("Referenced paths not found in the repository: " + ", ".join(missing_paths))
 
-    print(f"FILE: {file_path} ({line_count} linhas | padrão<={target_lines} teto<={ceiling_lines} max<={hard_fail_lines})")
+    print(f"FILE: {file_path} ({line_count} lines | default<={target_lines} ceiling<={ceiling_lines} max<={hard_fail_lines})")
     for w in warnings:
         print(f"WARN: {w}")
     for e in errors:
         print(f"FAIL: {e}")
 
     if not errors and not warnings:
-        print("OK: aprovado sem alertas.")
+        print("OK: passed with no warnings.")
     return 1 if errors else 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Valida orçamento, caminhos e segredos de um AGENTS.md.")
-    parser.add_argument("file", type=Path, help="Caminho para o AGENTS.md (ou rascunho)")
-    parser.add_argument("--root", type=Path, default=None, help="Raiz do repositório (padrão: pasta do arquivo)")
-    parser.add_argument("--target", type=int, default=60, help="Orçamento padrão de linhas (60)")
-    parser.add_argument("--ceiling", type=int, default=80, help="Teto de linhas (80)")
-    parser.add_argument("--max-lines", type=int, default=150, help="Limite de reprovação (150)")
+    parser = argparse.ArgumentParser(description="Validates the budget, paths, and secrets of an AGENTS.md.")
+    parser.add_argument("file", type=Path, help="Path to the AGENTS.md (or draft)")
+    parser.add_argument("--root", type=Path, default=None, help="Repository root (default: the file's folder)")
+    parser.add_argument("--target", type=int, default=60, help="Default line budget (60)")
+    parser.add_argument("--ceiling", type=int, default=80, help="Line ceiling (80)")
+    parser.add_argument("--max-lines", type=int, default=150, help="Failure limit (150)")
     args = parser.parse_args()
 
     repo_root = args.root if args.root is not None else args.file.resolve().parent

@@ -1,9 +1,9 @@
-use crate::guards::readonly::{dividir, nome_comando};
+use crate::guards::readonly::{split_command, command_name};
 use serde_json::Value;
 
-const MAX_LINHAS: i64 = 150;
+const MAX_LINES: i64 = 150;
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "ico"];
-const RESUMOS_GIT: &[&str] = &[
+const GIT_SUMMARY_FLAGS: &[&str] = &[
     "--stat",
     "--name-only",
     "--name-status",
@@ -13,19 +13,19 @@ const RESUMOS_GIT: &[&str] = &[
     "--check",
 ];
 
-fn limite_de(args: &[String], flags_curtos: &[&str], flags_longos: &[&str]) -> Option<Result<i64, ()>> {
+fn limit_from(args: &[String], short_flags: &[&str], long_flags: &[&str]) -> Option<Result<i64, ()>> {
     for i in 0..args.len() {
         let a = args[i].to_ascii_lowercase();
         let mut v: Option<&str> = None;
 
-        for f in flags_longos {
+        for f in long_flags {
             if a == *f {
                 v = args.get(i + 1).map(|s| s.as_str());
             } else if let Some(rest) = a.strip_prefix(f).and_then(|r| r.strip_prefix('=')) {
                 v = Some(rest);
             }
         }
-        for f in flags_curtos {
+        for f in short_flags {
             if a == *f {
                 v = args.get(i + 1).map(|s| s.as_str());
             } else if let Some(rest) = a.strip_prefix(f) {
@@ -45,9 +45,9 @@ fn limite_de(args: &[String], flags_curtos: &[&str], flags_longos: &[&str]) -> O
     None
 }
 
-fn verifica_segmento(tokens: &[String]) -> Option<String> {
+fn check_segment(tokens: &[String]) -> Option<String> {
     let mut start = 0;
-    if nome_comando(&tokens[0]) == "rtk" {
+    if command_name(&tokens[0]) == "rtk" {
         start += 1;
         if tokens.get(start).map(|s| s.as_str()) == Some("proxy") {
             start += 1;
@@ -59,28 +59,28 @@ fn verifica_segmento(tokens: &[String]) -> Option<String> {
             return Some("rtk read reads the entire file. Use Read with offset and limit".to_string());
         }
     }
-    let cmd = nome_comando(&tokens[start]);
+    let cmd = command_name(&tokens[start]);
     let args = &tokens[start + 1..];
 
     if matches!(cmd.as_str(), "cat" | "get-content" | "gc" | "type") {
         if matches!(cmd.as_str(), "get-content" | "gc") {
-            if let Some(Ok(n)) = limite_de(args, &[], &["-totalcount", "-tail", "-first"]) {
-                if n <= MAX_LINHAS {
+            if let Some(Ok(n)) = limit_from(args, &[], &["-totalcount", "-tail", "-first"]) {
+                if n <= MAX_LINES {
                     return None;
                 }
             }
         }
         return Some(format!(
-            "{cmd} reads the entire file. Use Read with offset and limit (<= {MAX_LINHAS}) or Grep -n"
+            "{cmd} reads the entire file. Use Read with offset and limit (<= {MAX_LINES}) or Grep -n"
         ));
     }
     if matches!(cmd.as_str(), "head" | "tail") {
-        match limite_de(args, &["-n"], &["--lines"]) {
-            Some(Ok(n)) if n <= MAX_LINHAS => {}
-            _ => return Some(format!("{cmd} requires -n <= {MAX_LINHAS}")),
+        match limit_from(args, &["-n"], &["--lines"]) {
+            Some(Ok(n)) if n <= MAX_LINES => {}
+            _ => return Some(format!("{cmd} requires -n <= {MAX_LINES}")),
         }
         if args.iter().any(|a| a.starts_with("-c") || a.starts_with("--bytes")) {
-            return Some(format!("{cmd} -c is not allowed; use -n <= {MAX_LINHAS}"));
+            return Some(format!("{cmd} -c is not allowed; use -n <= {MAX_LINES}"));
         }
         return None;
     }
@@ -101,11 +101,11 @@ fn verifica_segmento(tokens: &[String]) -> Option<String> {
         if sub != "diff" && sub != "show" {
             return None;
         }
-        let resto = &args[i + 1..];
-        if resto.iter().any(|a| RESUMOS_GIT.contains(&a.as_str())) {
+        let rest = &args[i + 1..];
+        if rest.iter().any(|a| GIT_SUMMARY_FLAGS.contains(&a.as_str())) {
             return None;
         }
-        if resto.iter().any(|a| a == "--") {
+        if rest.iter().any(|a| a == "--") {
             return None;
         }
         return Some(format!(
@@ -115,20 +115,20 @@ fn verifica_segmento(tokens: &[String]) -> Option<String> {
     None
 }
 
-fn avaliar_bash(command: Option<&str>) -> Option<String> {
+fn evaluate_bash(command: Option<&str>) -> Option<String> {
     let Some(cmd) = command else {
         return Some("empty or missing command".to_string());
     };
     if cmd.trim().is_empty() {
         return Some("empty or missing command".to_string());
     }
-    let segmentos = match dividir(cmd) {
+    let segments = match split_command(cmd) {
         Ok(s) => s,
-        Err(erro) => return Some(format!("unsupported construct ({erro})")),
+        Err(error) => return Some(format!("unsupported construct ({error})")),
     };
-    for seg in &segmentos {
-        if let Some(motivo) = verifica_segmento(seg) {
-            return Some(motivo);
+    for seg in &segments {
+        if let Some(reason) = check_segment(seg) {
+            return Some(reason);
         }
     }
     None
@@ -147,28 +147,28 @@ fn is_image_path(input: Option<&Value>) -> bool {
         .is_some_and(|ext| IMAGE_EXTENSIONS.iter().any(|allowed| ext.eq_ignore_ascii_case(allowed)))
 }
 
-fn avaliar_read(input: Option<&Value>) -> Option<String> {
+fn evaluate_read(input: Option<&Value>) -> Option<String> {
     if is_image_path(input) {
         return None;
     }
     let limit = input.and_then(|v| v.get("limit"));
     match limit.and_then(Value::as_i64) {
-        Some(n) if n > MAX_LINHAS => {
-            Some(format!("Read with limit {n} > {MAX_LINHAS}. Split the read"))
+        Some(n) if n > MAX_LINES => {
+            Some(format!("Read with limit {n} > {MAX_LINES}. Split the read"))
         }
         Some(n) if n > 0 => None,
         _ if limit.is_some() => Some(format!(
-            "Read limit must be an integer from 1 to {MAX_LINHAS}. Use offset to select the next slice"
+            "Read limit must be an integer from 1 to {MAX_LINES}. Use offset to select the next slice"
         )),
-        _ => Some(format!("Read without limit. Pass offset and limit <= {MAX_LINHAS}")),
+        _ => Some(format!("Read without limit. Pass offset and limit <= {MAX_LINES}")),
     }
 }
 
-pub fn avaliar(payload: &Value) -> Option<String> {
-    let ferramenta = payload.get("tool_name").and_then(|v| v.as_str())?;
-    match ferramenta {
-        "Read" => avaliar_read(payload.get("tool_input")),
-        "Bash" | "PowerShell" => avaliar_bash(
+pub fn evaluate(payload: &Value) -> Option<String> {
+    let tool = payload.get("tool_name").and_then(|v| v.as_str())?;
+    match tool {
+        "Read" => evaluate_read(payload.get("tool_input")),
+        "Bash" | "PowerShell" => evaluate_bash(
             payload
                 .get("tool_input")
                 .and_then(|v| v.get("command"))
@@ -186,10 +186,10 @@ mod tests {
     #[test]
     fn read_denial_explains_how_to_correct_invalid_limit() {
         let missing = json!({"file_path": "a.md"});
-        assert!(avaliar_read(Some(&missing)).unwrap().contains("without limit"));
+        assert!(evaluate_read(Some(&missing)).unwrap().contains("without limit"));
         for limit in [json!(0), json!(-1), json!("10"), json!(1.5), Value::Null] {
             let input = json!({"file_path": "a.md", "limit": limit});
-            let message = avaliar_read(Some(&input)).unwrap();
+            let message = evaluate_read(Some(&input)).unwrap();
             assert_eq!(message, "Read limit must be an integer from 1 to 150. Use offset to select the next slice");
         }
     }
@@ -200,19 +200,19 @@ mod tests {
             "tool_name": "PowerShell",
             "tool_input": { "command": "Get-Content src/main.rs" }
         });
-        assert!(avaliar(&unbounded_gc).is_some());
+        assert!(evaluate(&unbounded_gc).is_some());
 
         let bounded_gc = json!({
             "tool_name": "PowerShell",
             "tool_input": { "command": "Get-Content src/main.rs -TotalCount 50" }
         });
-        assert!(avaliar(&bounded_gc).is_none());
+        assert!(evaluate(&bounded_gc).is_none());
 
         let unbounded_diff = json!({
             "tool_name": "PowerShell",
             "tool_input": { "command": "git diff" }
         });
-        assert!(avaliar(&unbounded_diff).is_some());
+        assert!(evaluate(&unbounded_diff).is_some());
     }
 
     #[test]
@@ -234,7 +234,7 @@ mod tests {
                 "tool_input": { "file_path": path }
             });
             assert!(
-                avaliar(&payload).is_none(),
+                evaluate(&payload).is_none(),
                 "expected image {path} to be exempt from Read limit"
             );
         }
@@ -248,7 +248,7 @@ mod tests {
                 "tool_input": { "file_path": path }
             });
             assert!(
-                avaliar(&without_limit).is_some(),
+                evaluate(&without_limit).is_some(),
                 "expected {path} without limit to be denied"
             );
 
@@ -257,7 +257,7 @@ mod tests {
                 "tool_input": { "file_path": path, "limit": 151 }
             });
             assert!(
-                avaliar(&over_limit).is_some(),
+                evaluate(&over_limit).is_some(),
                 "expected {path} with limit > 150 to be denied"
             );
 
@@ -266,7 +266,7 @@ mod tests {
                 "tool_input": { "file_path": path, "limit": 150 }
             });
             assert!(
-                avaliar(&within_limit).is_none(),
+                evaluate(&within_limit).is_none(),
                 "expected {path} with limit 150 to be allowed"
             );
         }
@@ -275,6 +275,6 @@ mod tests {
             "tool_name": "Read",
             "tool_input": {}
         });
-        assert!(avaliar(&missing_path).is_some());
+        assert!(evaluate(&missing_path).is_some());
     }
 }

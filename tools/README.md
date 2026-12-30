@@ -5,29 +5,29 @@
 Node.js 24 or later. Provide inclusive dates and a new output directory.
 
 ```sh
-node tools/extract-audit.ts --inicio 2026-11-14 --fim 2026-11-19 --saida ./auditoria-local
+node tools/extract-audit.ts --start 2026-11-14 --end 2026-11-19 --output ./audit-local
 ```
 
 `--claude <dir>`, `--codex <dir>` and `--gemini <dir>` override source directories.
 
-For Antigravity invocations, `correlacao_filha` indicates whether the link was
-confirmed, ambiguous or lacks evidence. The extractor fills `sessao_filha`
+For Antigravity invocations, `child_correlation` indicates whether the link was
+`confirmed`, `ambiguous` or `no_evidence`. The extractor fills `child_session`
 when a matching creation response identifies a previously unseen child for an
 isolated `invoke_subagent` call (either immediately adjacent via
-`criacao_adjacente` or within a single-subagent mixed-tool batch via
-`criacao_no_turno`). Parallel multi-subagent batches remain `ambigua`.
+`adjacent_creation` or within a single-subagent mixed-tool batch via
+`same_turn_creation`). Parallel multi-subagent batches remain `ambiguous`.
 Status queries do not create new links.
-Confirmed links include `evidencia_filha` with the creation record's method, source and line.
+Confirmed links include `child_evidence` with the creation record's method, source and line.
 By default, the extractor reads `AGENT_AUDIT_DIR` or `~/.claude/state`,
 `$CODEX_HOME/state` or `~/.codex/state`, and `~/.gemini`.
-`--fuso` changes the date boundaries, which default to `America/Sao_Paulo`.
+`--timezone` changes the date boundaries, which default to `America/Sao_Paulo`.
 
-`eventos.jsonl` contains events and file and line references.
-`metricas.json` contains a file inventory and counts by CLI. Claude's block
+`events.jsonl` contains events and file and line references.
+`metrics.json` contains a file inventory and counts by CLI. Claude's block
 rate requires keys for all calls and blocks in the window, with a match for
-each block. `correlacao_por_coorte` splits `com_produtor` (non-plugin records
-with `produtor`) from `legado` so historical unkeyed rows do not mask keyed
-rates. `decisoes_plugin` reports the separate cohort observed by the
+each block. `cohort_correlation` splits `with_producer` (non-plugin records
+with `producer`) from `legacy` so historical unkeyed rows do not mask keyed
+rates. `plugin_decisions` reports the separate cohort observed by the
 Claude plugin guard. Each decision is one attempt, including denials. Its
 rate is null when decision keys are missing or conflicting. Native records
 can carry the producing release and, for plugin decisions, the installation mode.

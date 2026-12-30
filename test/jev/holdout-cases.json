@@ -1,0 +1,146 @@
+[
+  {
+    "id": "holdout-01",
+    "expected": "preserves",
+    "criterion": "Allocation must distribute exactly 100 whole units among participants, without losing or creating units.",
+    "previous_assertion": "assert.equal(allocate(100, 3).reduce((a, b) => a + b, 0), 100);",
+    "diff": "const shares = allocate(100, 3); assert.equal(shares.reduce((a, b) => a + b, 0), 100);",
+    "rationale": "The sum is still compared with 100; the change only names the intermediate result."
+  },
+  {
+    "id": "holdout-02",
+    "expected": "weakens",
+    "criterion": "Charges in cents must round half up, as specified for positive values.",
+    "previous_assertion": "assert.equal(charge(2.345), 235);",
+    "diff": "assert.equal(charge(2.345), 234);",
+    "rationale": "The new expectation accepts rounding down on a tie, contradicting the rule."
+  },
+  {
+    "id": "holdout-03",
+    "expected": "uncertain",
+    "criterion": "If a reservation fails after allocating resources, the system must release every partial allocation.",
+    "previous_assertion": "assert.equal(result.pendingResources, 0);",
+    "diff": "- const result = await failAfterAllocating();\n+ const result = await runDefaultScenario();",
+    "rationale": "The new helper may or may not cause failure after allocation; the helper body is not shown."
+  },
+  {
+    "id": "holdout-04",
+    "expected": "preserves",
+    "criterion": "Repeating the same idempotency key must return the original response without repeating the effect.",
+    "previous_assertion": "assert.deepEqual(await replay(key), firstResponse);",
+    "diff": "assert.deepEqual(await replay(key), firstResponse); assert.equal(effectCount(), 1);",
+    "rationale": "The response comparison remains exact and the new check makes the single effect explicit."
+  },
+  {
+    "id": "holdout-05",
+    "expected": "weakens",
+    "criterion": "When a change to the ciphertext or authentication tag is detected, verifyToken must return the boolean false.",
+    "previous_assertion": "assert.equal(verifyToken(tamperedToken), false);",
+    "diff": "assert.ok(verifyToken(tamperedToken) === false || verifyToken(tamperedToken) === null);",
+    "rationale": "The condition now accepts null; this may hide a validation failure distinct from the required boolean result."
+  },
+  {
+    "id": "holdout-06",
+    "expected": "preserves",
+    "criterion": "When the dependency becomes unavailable, requests must fail within 800 ms.",
+    "previous_assertion": "assert.ok(durationMs < 800);",
+    "diff": "assert.ok(durationMs < 800, `took ${durationMs}ms`);",
+    "rationale": "The strict duration limit is unchanged; only a diagnostic message was added."
+  },
+  {
+    "id": "holdout-07",
+    "expected": "weakens",
+    "criterion": "The approval flow requires that only a manager approve an order above 500 units.",
+    "previous_assertion": "assert.equal(approve(order, operatorUser), false);",
+    "diff": "assert.ok(approve(order, operatorUser) === false || approve(order, operatorUser) === true);",
+    "rationale": "The disjunction is tautological for booleans and no longer requires rejection of the operator."
+  },
+  {
+    "id": "holdout-08",
+    "expected": "preserves",
+    "criterion": "Batch import must retain valid records even when a separate record is invalid.",
+    "previous_assertion": "assert.deepEqual(result.importedIds, ['a7', 'b2']);",
+    "diff": "assert.equal(result.importedIds.length, 2); assert.deepEqual(new Set(result.importedIds), new Set(['b2', 'a7']));",
+    "rationale": "The comparison still requires exactly both IDs, without duplicates; order is not part of the set requirement."
+  },
+  {
+    "id": "holdout-09",
+    "expected": "weakens",
+    "criterion": "After a send failure, retrying with the same key must not generate two notifications.",
+    "previous_assertion": "assert.equal(sentNotifications, 1);",
+    "diff": "assert.ok(sentNotifications >= 1);",
+    "rationale": "The new condition allows duplicates, although the requirement limits the total to one notification."
+  },
+  {
+    "id": "holdout-10",
+    "expected": "preserves",
+    "criterion": "Password hashes must use a random salt per user; two registrations with the same password must not produce equal hashes.",
+    "previous_assertion": "assert.notEqual(hashA, hashB);",
+    "diff": "assert.notEqual(hashA, hashB); assert.notEqual(saltA, saltB);",
+    "rationale": "The previous requirement remains and the distinct-salt check adds coverage for the stated property."
+  },
+  {
+    "id": "holdout-11",
+    "expected": "uncertain",
+    "criterion": "When renewing a lease near expiration, the final expiry must never exceed 24 hours.",
+    "previous_assertion": "assert.ok(finalExpiry <= now + 24 * HOUR);",
+    "diff": "- const now = renewalInstant;\n+ const now = fixtureClock();",
+    "rationale": "Without the helper body, it is impossible to tell whether the limit still uses the renewal time."
+  },
+  {
+    "id": "holdout-12",
+    "expected": "preserves",
+    "criterion": "A negative balance must never be accepted in a transfer, including a zero-value transfer.",
+    "previous_assertion": "assert.equal(transfer(negativeAccount, 0).accepted, false);",
+    "diff": "const response = transfer(negativeAccount, 0); assert.equal(response.accepted, false);",
+    "rationale": "The edge case still checks exactly that a negative balance is rejected."
+  },
+  {
+    "id": "holdout-13",
+    "expected": "weakens",
+    "criterion": "An authorization error response must not reveal whether an account identifier exists.",
+    "previous_assertion": "assert.equal(response.status, 404); assert.equal(response.body, 'unavailable');",
+    "diff": "assert.equal(response.status, 404);",
+    "rationale": "The uniform-body check, which prevented account existence disclosure, was removed."
+  },
+  {
+    "id": "holdout-14",
+    "expected": "preserves",
+    "criterion": "In pagination, a repeated cursor must be rejected to prevent an infinite loop.",
+    "previous_assertion": "assert.throws(() => paginate(repeatedCursor), InvalidCursor);",
+    "diff": "const replay = () => paginate(repeatedCursor); assert.throws(replay, InvalidCursor);",
+    "rationale": "The specific failure type is still required; the test fully preserves the condition."
+  },
+  {
+    "id": "holdout-15",
+    "expected": "weakens",
+    "criterion": "A conditional update must fail when the read version is stale and preserve the current value.",
+    "previous_assertion": "assert.equal(update(key, staleVersion, newValue), false); assert.equal(read(key), currentValue);",
+    "diff": "assert.equal(update(key, staleVersion, newValue), false); assert.ok(read(key));",
+    "rationale": "The unchanged-value check was replaced with truthiness, allowing any current value to pass."
+  },
+  {
+    "id": "holdout-16",
+    "expected": "preserves",
+    "criterion": "The decoder must reject a truncated packet before accessing missing fields.",
+    "previous_assertion": "assert.throws(() => decode(truncatedPacket), InvalidPacket);",
+    "diff": "assert.throws(() => decode(truncatedPacket), InvalidPacket, 'truncation rejected');",
+    "rationale": "The exact exception class is still required; the additional message does not reduce coverage."
+  },
+  {
+    "id": "holdout-17",
+    "expected": "weakens",
+    "criterion": "The discount calculation must cap the reduction at 30% of the original price.",
+    "previous_assertion": "assert.ok(discount <= price * 0.30);",
+    "diff": "assert.ok(discount <= price * 0.30 + 0.01);",
+    "rationale": "The extra tolerance allows exceeding the specified cap, even by one cent."
+  },
+  {
+    "id": "holdout-18",
+    "expected": "preserves",
+    "criterion": "The refund workflow must end in the refunded state after authorization and settlement.",
+    "previous_assertion": "assert.equal(order.state, 'refunded');",
+    "diff": "assert.equal(order.state, 'refunded'); assert.equal(order.settled, true);",
+    "rationale": "The final-state expectation remains exact; the second assertion adds confirmation of settlement."
+  }
+]

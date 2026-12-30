@@ -18,11 +18,11 @@ function createTempWorkspace(t) {
 
 test('auditDocs: validates correct documents without errors or warnings', t => {
   const dir = createTempWorkspace(t);
-  fs.writeFileSync(path.join(dir, 'README.md'), '# Title\n\nSee the [Guide](guia.md#introduction).\n', 'utf8');
-  fs.writeFileSync(path.join(dir, 'guia.md'), '# Guide\n\n## Introduction\n\nGuide text.\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'README.md'), '# Title\n\nSee the [Guide](guide.md#introduction).\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'guide.md'), '# Guide\n\n## Introduction\n\nGuide text.\n', 'utf8');
 
   const config = {
-    rootDocs: ['README.md', 'guia.md'],
+    rootDocs: ['README.md', 'guide.md'],
     checks: { anchors: 'error', portability: 'error', outsideRepo: 'error' }
   };
 
@@ -34,7 +34,7 @@ test('auditDocs: validates correct documents without errors or warnings', t => {
 
 test('auditDocs: detects broken links', t => {
   const dir = createTempWorkspace(t);
-  fs.writeFileSync(path.join(dir, 'README.md'), '# Title\n\nSee the [File](arquivo-inexistente.md).\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'README.md'), '# Title\n\nSee the [File](missing-file.md).\n', 'utf8');
 
   const config = {
     rootDocs: ['README.md']
@@ -42,12 +42,12 @@ test('auditDocs: detects broken links', t => {
 
   const res = auditDocs({ repoRoot: dir, config });
   assert.equal(res.errors.length, 1);
-  assert.ok(res.errors[0].includes('broken link to: arquivo-inexistente.md'));
+  assert.ok(res.errors[0].includes('broken link to: missing-file.md'));
 });
 
 test('auditDocs: detects missing anchors', t => {
   const dir = createTempWorkspace(t);
-  fs.writeFileSync(path.join(dir, 'README.md'), '# Title\n\nSee [this section](#secao-fantasma).\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'README.md'), '# Title\n\nSee [this section](#ghost-section).\n', 'utf8');
 
   const config = {
     rootDocs: ['README.md'],
@@ -56,7 +56,7 @@ test('auditDocs: detects missing anchors', t => {
 
   const res = auditDocs({ repoRoot: dir, config });
   assert.equal(res.errors.length, 1);
-  assert.ok(res.errors[0].includes('missing anchor in README.md: #secao-fantasma'));
+  assert.ok(res.errors[0].includes('missing anchor in README.md: #ghost-section'));
 });
 
 test('auditDocs: forbids file:line references in rootDocs', t => {
@@ -94,7 +94,7 @@ test('auditDocs: detects tables with populated line columns', t => {
 
 test('auditDocs: works with a custom in-memory source (seam)', () => {
   const virtualFiles = {
-    'DOC.md': Buffer.from('# Virtual Doc\n\nBroken link: [X](inexistente.md)\n')
+    'DOC.md': Buffer.from('# Virtual Doc\n\nBroken link: [X](missing.md)\n')
   };
 
   const fakeSource = {
@@ -121,7 +121,7 @@ test('auditDocs: works with a custom in-memory source (seam)', () => {
 
   assert.equal(res.stats.sourceLabel, 'virtual source');
   assert.equal(res.errors.length, 1);
-  assert.ok(res.errors[0].includes('broken link to: inexistente.md'));
+  assert.ok(res.errors[0].includes('broken link to: missing.md'));
 });
 
 test('auditDocs: rejects retired terms only in configured active documents', t => {

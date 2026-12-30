@@ -8,12 +8,12 @@ Official documentation indexes for supported harnesses. Links point to vendor so
 - [OpenCode plugin usage](opencode/README.md)
 
 Earlier decisions and experiments:
-- [ADR-0001 — Per-prompt skill suggestions with Jev (experiment closed)](adr/0001-sugestao-de-skill-com-jev.md)
-- [ADR-0002 — Subagent routing with Jev (experiment closed)](adr/0002-roteamento-de-subagentes-com-jev.md)
-- [ADR-0003 — Jev in test change reviews (manual prototype)](adr/0003-jev-revisao-de-testes.md)
-- [ADR-0004 — Native Rust hooks for the hot path (Phase 0 and 1 completed)](adr/0004-hooks-nativos.md)
-- [ADR-0005 — Local plugin for Codex CLI (accepted)](adr/0005-plugin-codex.md)
-- [ADR-0006 — Optional per-CLI skill overrides via `SKILL.<runner>.md` (Accepted)](adr/0006-skills-override-por-cli.md)
+- [ADR-0001 — Per-prompt skill suggestions with Jev (experiment closed)](adr/0001-skill-suggestion-with-jev.md)
+- [ADR-0002 — Subagent routing with Jev (experiment closed)](adr/0002-subagent-routing-with-jev.md)
+- [ADR-0003 — Jev in test change reviews (manual prototype)](adr/0003-jev-test-review.md)
+- [ADR-0004 — Native Rust hooks for the hot path (Phase 0 and 1 completed)](adr/0004-native-hooks.md)
+- [ADR-0005 — Local plugin for Codex CLI (accepted)](adr/0005-codex-plugin.md)
+- [ADR-0006 — Optional per-CLI skill overrides via `SKILL.<runner>.md` (Accepted)](adr/0006-per-cli-skill-overrides.md)
 - [ADR-0007 — Route subagent models by task complexity (Proposed)](adr/0007-route-subagent-models-by-task-complexity.md)
 
 Package policies and architecture:
@@ -41,10 +41,11 @@ Package policies and architecture:
 - [ADR-0031 — Watch OpenCode subagents for loops and stalls from inside the plugin (Proposed)](adr/0031-opencode-subagent-monitor.md)
 - [ADR-0032 — Ask OpenCode subagents to hand off instead of stopping them at a context limit (Proposed)](adr/0032-opencode-subagent-context-rules.md)
 - [ADR-0033 — Refuse repeated subagent calls in Claude Code with a native hook (Accepted)](adr/0033-claude-code-subagent-loop-guard.md)
+- [ADR-0034 - Rename the remaining Portuguese names to English without aliases (Accepted)](adr/0034-english-names-without-aliases.md)
 
 ## Research
 
-- [Research on agent architecture and optimization (PT-BR)](research/README.md)
+- [Research on agent architecture and optimization](research/README.md)
 
 ## Reusable Prompts
 

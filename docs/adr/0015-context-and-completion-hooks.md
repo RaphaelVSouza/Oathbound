@@ -6,7 +6,7 @@ consulted: []
 informed: []
 ---
 
-<!-- Guide: docs/adr/como-escrever-adr.md. Target reading time: 5 to 10 minutes. -->
+<!-- Guide: docs/adr/how-to-write-adrs.md. Target reading time: 5 to 10 minutes. -->
 
 # 0015 - Adopt SessionStart and TaskCompleted hooks; defer compaction hooks
 
@@ -83,7 +83,7 @@ Chosen option: **adopt `SessionStart` and `TaskCompleted`; defer `PreCompact` an
 
 ## References
 
-- [ADR-0004: Native Rust hooks for the hot path](0004-hooks-nativos.md)
+- [ADR-0004: Native Rust hooks for the hot path](0004-native-hooks.md)
 - [ADR-0009: Per-platform packaging of the native hook binary](0009-per-platform-native-hook-packaging.md)
 - [ADR-0010: Standardize subagent output contracts](0010-standardize-subagent-output-contracts.md)
 - [ADR-0014: Plugin configuration and packaging](0014-plugin-configuration-and-packaging.md)

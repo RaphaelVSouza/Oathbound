@@ -6,7 +6,7 @@ consulted: []
 informed: []
 ---
 
-<!-- Guide: docs/adr/como-escrever-adr.md. Target reading time: 5 to 10 minutes. -->
+<!-- Guide: docs/adr/how-to-write-adrs.md. Target reading time: 5 to 10 minutes. -->
 
 # 0009 - Per-Platform Packaging of the Native Hook Binary
 
@@ -14,7 +14,7 @@ informed: []
 
 ## Context and Problem Statement
 
-[ADR-0004](0004-hooks-nativos.md) moved the hot-path hooks to the Rust `oathbound-hook` binary and removed the `.js` fallback, so the Claude plugin cannot run its hooks without that binary. `hooks/hooks.json` calls `"${CLAUDE_PLUGIN_ROOT}/native/bin/oathbound-hook" plugin-agent-guard` (`PreToolUse`, matcher `Bash|PowerShell|Read`), with no `.exe` suffix. `tools/build-plugin.cjs claude <dir>` copies exactly one binary into `native/bin/oathbound-hook[.exe]`, chosen by `findNativeHookBinary` (until 0.50.0-alpha.50 it was named after the **build host**; since 0.50.0-alpha.51 it is named after the source binary's extension) (env `OATHBOUND_NATIVE_BIN`, then `native/bin/oathbound-hook-<platform>-<arch>[.exe]`, then `native/oathbound-hook/target/release/oathbound-hook[.exe]`); it fails if none is found.
+[ADR-0004](0004-native-hooks.md) moved the hot-path hooks to the Rust `oathbound-hook` binary and removed the `.js` fallback, so the Claude plugin cannot run its hooks without that binary. `hooks/hooks.json` calls `"${CLAUDE_PLUGIN_ROOT}/native/bin/oathbound-hook" plugin-agent-guard` (`PreToolUse`, matcher `Bash|PowerShell|Read`), with no `.exe` suffix. `tools/build-plugin.cjs claude <dir>` copies exactly one binary into `native/bin/oathbound-hook[.exe]`, chosen by `findNativeHookBinary` (until 0.50.0-alpha.50 it was named after the **build host**; since 0.50.0-alpha.51 it is named after the source binary's extension) (env `OATHBOUND_NATIVE_BIN`, then `native/bin/oathbound-hook-<platform>-<arch>[.exe]`, then `native/oathbound-hook/target/release/oathbound-hook[.exe]`); it fails if none is found.
 
 `.github/workflows/release.yml` runs on `ubuntu-latest` only, so release tarballs carry a Linux ELF binary. Windows and macOS users of a release package get a hook that cannot run. `ci.yml` validates on `ubuntu-latest` and `windows-latest` but does not produce release artifacts. Motivating incident: the alpha.48 package shipped without the binary and hooks failed with exit 127; alpha.49 added bundling and alpha.50 added `marketplace.json`. The `agy` and `codex` packages do not bundle the binary.
 
@@ -94,6 +94,6 @@ If accepted, implementation would be: build the binary per target in a CI matrix
 
 ## References
 
-- [ADR-0004: Native Rust hooks for the hot path](0004-hooks-nativos.md)
+- [ADR-0004: Native Rust hooks for the hot path](0004-native-hooks.md)
 - [ADR-0008: Layered portability and harness-exclusive skills](0008-portable-and-harness-exclusive-skills.md)
 - `hooks/hooks.json`, `tools/build-plugin.cjs` (`findNativeHookBinary`), `.github/workflows/release.yml`, `.github/workflows/ci.yml`

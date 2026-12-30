@@ -8,13 +8,13 @@ use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const MAX_BYTES: u64 = 1024 * 1024;
-const MAX_ARQUIVOS: usize = 3;
-const CATEGORIAS: &[&str] = &[
-    "somente_leitura",
-    "limite_de_leitura",
-    "acao_destrutiva",
-    "politica_do_agente",
-    "chamada_repetida",
+const MAX_FILES: usize = 3;
+const CATEGORIES: &[&str] = &[
+    "read_only",
+    "read_limit",
+    "destructive_action",
+    "agent_policy",
+    "repeated_call",
 ];
 
 fn home_dir() -> Option<PathBuf> {
@@ -23,7 +23,7 @@ fn home_dir() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-fn dir_auditoria(source: AuditSource) -> Option<PathBuf> {
+fn audit_dir(source: AuditSource) -> Option<PathBuf> {
     if let Some(dir) = env::var_os("AGENT_AUDIT_DIR") {
         if !dir.is_empty() {
             return Some(PathBuf::from(dir));
@@ -66,26 +66,26 @@ fn iso_now_utc() -> String {
     format!("{year:04}-{m:02}-{d:02}T{hour:02}:{min:02}:{sec:02}.{millis:03}Z")
 }
 
-fn com_trava<F: FnOnce()>(arquivo: &Path, f: F) {
-    let mut lock_os = arquivo.as_os_str().to_os_string();
+fn with_lock<F: FnOnce()>(log_path: &Path, f: F) {
+    let mut lock_os = log_path.as_os_str().to_os_string();
     lock_os.push(".lock");
-    let trava = PathBuf::from(lock_os);
+    let lock_path = PathBuf::from(lock_os);
 
-    let file = match OpenOptions::new().write(true).create_new(true).open(&trava) {
+    let file = match OpenOptions::new().write(true).create_new(true).open(&lock_path) {
         Ok(fh) => Some(fh),
         Err(_) => {
-            let expired = fs::metadata(&trava)
+            let expired = fs::metadata(&lock_path)
                 .and_then(|m| m.modified())
                 .ok()
                 .and_then(|mt| SystemTime::now().duration_since(mt).ok())
                 .map(|age| age > Duration::from_secs(5))
                 .unwrap_or(false);
             if expired {
-                let _ = fs::remove_file(&trava);
+                let _ = fs::remove_file(&lock_path);
                 OpenOptions::new()
                     .write(true)
                     .create_new(true)
-                    .open(&trava)
+                    .open(&lock_path)
                     .ok()
             } else {
                 None
@@ -96,33 +96,33 @@ fn com_trava<F: FnOnce()>(arquivo: &Path, f: F) {
     let Some(fh) = file else { return };
     f();
     drop(fh);
-    let _ = fs::remove_file(&trava);
+    let _ = fs::remove_file(&lock_path);
 }
 
-fn rotacionar(arquivo: &Path) {
-    let size = match fs::metadata(arquivo) {
+fn rotate(log_path: &Path) {
+    let size = match fs::metadata(log_path) {
         Ok(m) => m.len(),
         Err(_) => return,
     };
     if size < MAX_BYTES {
         return;
     }
-    com_trava(arquivo, || {
-        let size = match fs::metadata(arquivo) {
+    with_lock(log_path, || {
+        let size = match fs::metadata(log_path) {
             Ok(m) => m.len(),
             Err(_) => return,
         };
         if size < MAX_BYTES {
             return;
         }
-        for i in (1..MAX_ARQUIVOS).rev() {
-            let de = if i == 1 {
-                arquivo.to_path_buf()
+        for i in (1..MAX_FILES).rev() {
+            let from = if i == 1 {
+                log_path.to_path_buf()
             } else {
-                PathBuf::from(format!("{}.{}", arquivo.display(), i - 1))
+                PathBuf::from(format!("{}.{}", log_path.display(), i - 1))
             };
-            let para = PathBuf::from(format!("{}.{}", arquivo.display(), i));
-            if let Err(e) = fs::rename(&de, &para) {
+            let to = PathBuf::from(format!("{}.{}", log_path.display(), i));
+            if let Err(e) = fs::rename(&from, &to) {
                 if e.kind() == std::io::ErrorKind::NotFound {
                     continue;
                 }
@@ -133,9 +133,9 @@ fn rotacionar(arquivo: &Path) {
 }
 
 pub struct AuditExtra<'a> {
-    pub bloqueado: bool,
-    pub motivo: Option<&'a str>,
-    pub erro: Option<&'a str>,
+    pub blocked: bool,
+    pub reason: Option<&'a str>,
+    pub error: Option<&'a str>,
 }
 
 const RELEASE_VERSION: &str = include_str!("../../../../VERSION");
@@ -147,11 +147,11 @@ pub enum AuditSource {
     Codex,
 }
 
-pub fn registrar(payload: &Value, extra: Option<AuditExtra<'_>>) -> bool {
-    registrar_evento(payload, extra, AuditSource::Unspecified)
+pub fn record(payload: &Value, extra: Option<AuditExtra<'_>>) -> bool {
+    record_event(payload, extra, AuditSource::Unspecified)
 }
 
-pub fn registrar_evento(
+pub fn record_event(
     payload: &Value,
     extra: Option<AuditExtra<'_>>,
     source: AuditSource,
@@ -162,72 +162,72 @@ pub fn registrar_evento(
     if agent_id.is_empty() {
         return false;
     }
-    let Some(dir) = dir_auditoria(source) else {
+    let Some(dir) = audit_dir(source) else {
         return false;
     };
 
-    let mut linha = Map::new();
-    linha.insert("ts".into(), json!(iso_now_utc()));
-    linha.insert(
-        "produtor".into(),
+    let mut row = Map::new();
+    row.insert("ts".into(), json!(iso_now_utc()));
+    row.insert(
+        "producer".into(),
         json!({
-            "nome": "oathbound",
-            "versao": RELEASE_VERSION.trim()
+            "name": "oathbound",
+            "version": RELEASE_VERSION.trim()
         }),
     );
     if matches!(source, AuditSource::ClaudePlugin) {
-        linha.insert("tentativa".into(), json!(true));
-        linha.insert("modo_instalacao".into(), json!("plugin"));
+        row.insert("attempt".into(), json!(true));
+        row.insert("install_mode".into(), json!("plugin"));
     }
-    let agente = payload
+    let agent = payload
         .get("agent_type")
         .and_then(|v| v.as_str())
         .filter(|s| !s.is_empty())
-        .unwrap_or("desconhecido");
-    linha.insert("agente".into(), json!(agente));
-    linha.insert("agent_id".into(), json!(agent_id));
-    let sessao: String = payload
+        .unwrap_or("unknown");
+    row.insert("agent".into(), json!(agent));
+    row.insert("agent_id".into(), json!(agent_id));
+    let session: String = payload
         .get("session_id")
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .chars()
         .take(8)
         .collect();
-    linha.insert("sessao".into(), json!(sessao));
+    row.insert("session".into(), json!(session));
     if let Some(session_id) = payload.get("session_id").and_then(Value::as_str) {
-        linha.insert("sessao_id".into(), json!(session_id));
+        row.insert("session_id".into(), json!(session_id));
     }
-    let ferramenta = payload
+    let tool = payload
         .get("tool_name")
         .and_then(|v| v.as_str())
         .unwrap_or("");
-    linha.insert("ferramenta".into(), json!(ferramenta));
+    row.insert("tool".into(), json!(tool));
 
     if let Some(tuid) = payload.get("tool_use_id").and_then(|v| v.as_str()) {
-        linha.insert("tool_use_id".into(), json!(tuid));
+        row.insert("tool_use_id".into(), json!(tuid));
     }
     if let Some(ex) = extra {
-        if ex.bloqueado {
-            linha.insert("bloqueado".into(), json!(true));
+        if ex.blocked {
+            row.insert("blocked".into(), json!(true));
         }
-        if let Some(m) = ex.motivo {
-            if CATEGORIAS.contains(&m) {
-                linha.insert("motivo".into(), json!(m));
+        if let Some(m) = ex.reason {
+            if CATEGORIES.contains(&m) {
+                row.insert("reason".into(), json!(m));
             }
         }
-        if let Some(e) = ex.erro {
+        if let Some(e) = ex.error {
             let trunc: String = e.chars().take(40).collect();
-            linha.insert("erro".into(), json!(trunc));
+            row.insert("error".into(), json!(trunc));
         }
     }
 
     if fs::create_dir_all(&dir).is_err() {
         return false;
     }
-    let arquivo = dir.join("agent-audit.jsonl");
-    rotacionar(&arquivo);
+    let log_path = dir.join("agent-audit.jsonl");
+    rotate(&log_path);
 
-    let Ok(mut line) = serde_json::to_string(&Value::Object(linha)) else {
+    let Ok(mut line) = serde_json::to_string(&Value::Object(row)) else {
         return false;
     };
     line.push('\n');
@@ -235,13 +235,13 @@ pub fn registrar_evento(
     OpenOptions::new()
         .create(true)
         .append(true)
-        .open(&arquivo)
+        .open(&log_path)
         .and_then(|mut f| f.write_all(line.as_bytes()))
         .is_ok()
 }
 
-fn extrair(raw: &str, chave: &str) -> Option<String> {
-    let re = match chave {
+fn extract_field(raw: &str, key: &str) -> Option<String> {
+    let re = match key {
         "agent_id" => {
             static RE: OnceLock<Regex> = OnceLock::new();
             RE.get_or_init(|| Regex::new(r#""agent_id"\s*:\s*"([^"\\]{1,64})""#).unwrap())
@@ -263,27 +263,27 @@ fn extrair(raw: &str, chave: &str) -> Option<String> {
     re.captures(raw).map(|c| c[1].to_string())
 }
 
-pub fn registrar_falha(raw: &str, erro: &str) -> bool {
-    let Some(agent_id) = extrair(raw, "agent_id") else {
+pub fn record_failure(raw: &str, error: &str) -> bool {
+    let Some(agent_id) = extract_field(raw, "agent_id") else {
         return false;
     };
     let mut obj = Map::new();
     obj.insert("agent_id".into(), json!(agent_id));
-    if let Some(v) = extrair(raw, "agent_type") {
+    if let Some(v) = extract_field(raw, "agent_type") {
         obj.insert("agent_type".into(), json!(v));
     }
-    if let Some(v) = extrair(raw, "session_id") {
+    if let Some(v) = extract_field(raw, "session_id") {
         obj.insert("session_id".into(), json!(v));
     }
-    if let Some(v) = extrair(raw, "tool_name") {
+    if let Some(v) = extract_field(raw, "tool_name") {
         obj.insert("tool_name".into(), json!(v));
     }
-    registrar(
+    record(
         &Value::Object(obj),
         Some(AuditExtra {
-            bloqueado: false,
-            motivo: None,
-            erro: Some(erro),
+            blocked: false,
+            reason: None,
+            error: Some(error),
         }),
     )
 }

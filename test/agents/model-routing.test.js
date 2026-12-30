@@ -182,8 +182,8 @@ test('workflow reference preserves request-reading and handoff rules', () => {
 });
 
 test('all subagents have emoji-free standardized contracts, batching rules, and expected isolation', () => {
-  const { executar } = require('./sincronia.js');
-  assert.deepEqual(executar(), [], 'all 3 runners must stay synchronized with regras-comuns.json');
+  const { run } = require('./sync.js');
+  assert.deepEqual(run(), [], 'all 3 runners must stay synchronized with common-rules.json');
   const emojiRe = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
   const envelopeContracts = [
     /^AGENT:\s+/m,

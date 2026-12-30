@@ -4,6 +4,12 @@
 
 - In OpenCode, each Oathbound role's prompt now describes only the tools that role has and names what is unavailable, and a refused tool call lists the role's tools.
 - Fixes prompts that did not match their host: `Grep -n` in OpenCode roles, and page-opening instructions in the Antigravity `scholar`, which can only search. Tests now check that prompts name only tools the role has.
+- **Breaking:** the remaining Portuguese text and names are now English, without aliases ([ADR-0034](docs/adr/0034-english-names-without-aliases.md)). Reinstall Oathbound instead of upgrading over an old copy.
+  - The Claude Code command `revisao-arquitetura` is now `architecture-review`.
+  - Audit records, block reasons and the output of `extract-audit.ts` (schema 2) and `audit-summary.js` use English names. Older audit records are left on disk but are no longer read.
+  - `extract-audit.ts` takes `--start`, `--end`, `--output` and `--timezone`, and writes `events.jsonl` and `metrics.json`.
+  - The hook files `audit-resumo.js` and `redigir.js` are now `audit-summary.js` and `redact.js`.
+  - The Antigravity skill `agents-md-builder`, the research docs, and the test and measurement tools are in English.
 
 ## [0.50.0-alpha.106] - 2026-12-29
 
@@ -222,7 +228,7 @@
 
 - `tools/install.ts`: adds `--prune` (with `--global`) to invoke `prune-old-versions.cjs --apply` right after writing the global manifest; without `--prune`, `--global --upgrade` logs a dry-run hint when removable older versions exist. Covered by `test/install.test.ts`.
 - Adds `tools/upgrade-global.ts` to automate building plugin packages into `~/.oathbound/marketplaces/oathbound-<version>/`, reinstalling plugins across installed CLIs (`claude`, `agy`, `codex`), running `install.ts --global --upgrade`, and pruning older versions (`--no-prune` to skip, `--build-hook` to compile the Rust hook binary first). Covered by `test/upgrade-global.test.ts`.
-- `docs/adr/0005-plugin-codex.md` and `README.md`: adds Codex CLI `>= 0.134.0` minimum version note for standalone profiles and clarifies why custom agents, profiles, and the native hook binary live outside the Codex plugin package.
+- `docs/adr/0005-codex-plugin.md` and `README.md`: adds Codex CLI `>= 0.134.0` minimum version note for standalone profiles and clarifies why custom agents, profiles, and the native hook binary live outside the Codex plugin package.
 
 ## [0.50.0-alpha.55] - 2026-11-24
 
@@ -393,7 +399,7 @@
 
 ## [0.50.0-alpha.23] - 2026-11-19
 
-- Adds a native multi-call Rust binary (`native/oathbound-hook`) for `plugin-agent-guard`, `agent-audit` and `rtk-hook` hooks, documented in `docs/adr/0004-hooks-nativos.md`.
+- Adds a native multi-call Rust binary (`native/oathbound-hook`) for `plugin-agent-guard`, `agent-audit` and `rtk-hook` hooks, documented in `docs/adr/0004-native-hooks.md`.
 - Installer (`tools/install.ts`) detects the native binary through `OATHBOUND_NATIVE_BIN` or `native/bin/oathbound-hook-<platform>-<arch>[.exe]` and automatically falls back to `.js` scripts when absent.
 - Adds `tools/bench-hooks.cjs`, `test/hooks/native-parity.test.js` and the `.github/workflows/native-hooks.yml` workflow for builds/releases on `win32-x64`, `linux-x64` and `darwin-arm64`.
 
@@ -524,9 +530,9 @@
 - **Not registered** in `settings.json`: ADR acceptance criterion (100 human prompts with a subagent, calibration) not met.
 
 ## 2026-11-14 (Jev skill suggestion prototype)
-- ADR `docs/adr/0001-sugestao-de-skill-com-jev.md` (proposed) and `hooks/skill-suggest.js` prototype (`UserPromptSubmit`). **Not registered** in `settings.json`: registration only after meeting ADR acceptance criteria.
+- ADR `docs/adr/0001-skill-suggestion-with-jev.md` (proposed) and `hooks/skill-suggest.js` prototype (`UserPromptSubmit`). **Not registered** in `settings.json`: registration only after meeting ADR acceptance criteria.
 - One request to Jev `jev-1.14.0` (`Choice` over the 44 skills + 2 `Noul`), prompt redacted by `redigir()`, silent failure, no prompt in the `state/skill-suggest.jsonl` log.
-- ADR `docs/adr/0002-roteamento-de-subagentes-com-jev.md` (proposed): per-subagent questions, catalog-specific thresholds, trigger of 100 prompts with a subagent (currently 11). Jev fine-tuning is not offered by TypeSafe.
+- ADR `docs/adr/0002-subagent-routing-with-jev.md` (proposed): per-subagent questions, catalog-specific thresholds, trigger of 100 prompts with a subagent (currently 11). Jev fine-tuning is not offered by TypeSafe.
 - `.gitignore`: allows `docs/`.
 - Measurement (121 real prompts, `tests/skill-suggest/extrair.js` and `medir.js`, results in `state/`): skills inconclusive (1 actual load); subagents 6 of 11 correct first choices (55%). Acceptance criterion not met, hook remains unregistered. Details in the ADR.
 - Test: `node hooks/skill-suggest.test.js` (no network, injected transport). Real call with 3 generic prompts: 227 to 423 ms; suggested `grill-me` and `caveman:caveman-review`, and nothing for a factual question.

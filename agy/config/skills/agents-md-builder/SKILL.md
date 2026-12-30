@@ -1,62 +1,62 @@
 ---
 name: agents-md-builder
 description: >-
-  Cria, revisa ou enxuga um AGENTS.md curto, verificado e específico do projeto
-  após inspeção silenciosa e questionário obrigatório. Use sempre que o usuário
-  pedir para criar, gerar, revisar, auditar, atualizar ou enxugar AGENTS.md,
-  CLAUDE.md, GEMINI.md ou arquivo de instruções/contexto para agentes de código.
+  Creates, reviews, or trims a short, verified, project-specific AGENTS.md
+  after silent inspection and a mandatory questionnaire. Use whenever the user
+  asks to create, generate, review, audit, update, or trim AGENTS.md,
+  CLAUDE.md, GEMINI.md, or a coding-agent instruction/context file.
 ---
 
 # agents-md-builder
 
-Gera um `AGENTS.md` curto, verificado e específico do projeto. Funciona em qualquer agente de código: não depende de ferramentas proprietárias no arquivo gerado.
+Generates a short, verified, project-specific `AGENTS.md`. Works in any coding agent: the generated file does not depend on proprietary tools.
 
-## Princípio central
-O `AGENTS.md` é carregado em **todo** turno como prefixo estático. Cada linha custa tokens e pode diluir a atenção (_context rot_). Só entra o que o agente **não consegue descobrir sozinho** lendo o repositório e que **mudaria uma decisão dele**. Visões gerais, tours de diretórios e cópias do README não ajudam; comandos exatos, desvios do padrão e armadilhas, sim.
-- **Prefixo 100% estático:** nunca inclua dados dinâmicos (timestamps, branch atual, hash de commit, status volátil) para não invalidar o _prompt caching_.
-- **Determinístico > prosa:** nunca instrua formatação, ordem de imports ou estilo que linters/compiladores verificam a custo zero; aponte apenas o comando.
-Orçamento padrão: **≤ 60 linhas** (teto 80). Acima de 150, reprovar e podar.
+## Core principle
+`AGENTS.md` is loaded on **every** turn as a static prefix. Every line costs tokens and can dilute attention (_context rot_). Include only what the agent **cannot discover on its own** by reading the repository and what **would change one of its decisions**. Overviews, directory tours, and README copies do not help; exact commands, deviations from the default, and pitfalls do.
+- **100% static prefix:** never include dynamic data (timestamps, current branch, commit hash, volatile status), so as not to invalidate _prompt caching_.
+- **Deterministic > prose:** never instruct formatting, import order, or style that linters/compilers check at zero cost; point only to the command.
+Default budget: **≤ 60 lines** (ceiling 80). Above 150, fail and prune.
 
-## Fluxo
+## Workflow
 
-### Fase 0 — Inspecionar antes de perguntar
-Leia, sem perguntar: README, manifestos (`package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`...), `Makefile`/`justfile`/scripts, CI, `.gitattributes`/`.gitignore`, linters/formatters, estrutura real de pastas, índice de `docs/` e qualquer `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` / `.cursor/rules` / `copilot-instructions` existente. Pré-preencha respostas, **não pergunte o que já é descobrível** e trate arquivo existente como rascunho sujeito a _documentation drift_ (caminhos antigos, comandos quebrados, regras obsoletas).
+### Phase 0 — Inspect before asking
+Read, without asking: README, manifests (`package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`...), `Makefile`/`justfile`/scripts, CI, `.gitattributes`/`.gitignore`, linters/formatters, the actual folder structure, the `docs/` index, and any existing `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` / `.cursor/rules` / `copilot-instructions`. Pre-fill answers, **do not ask what is already discoverable**, and treat an existing file as a draft subject to _documentation drift_ (old paths, broken commands, obsolete rules).
 
-### Fase 1 — Questionário (obrigatório antes de qualquer rascunho)
-Leia [references/questionnaire.md](./references/questionnaire.md) para as 11 perguntas.
-- Se todos os itens já foram respondidos na Fase 0 ou pelo pedido explícito de auditoria/ajuste do usuário, pule direto para a Fase 2.
-- Se o ambiente oferecer ferramenta nativa de perguntas interativas, use-a em blocos de até 4 perguntas (opção recomendada primeiro).
-- Sem ela, envie uma lista numerada no chat e aguarde respostas.
-- Em execução não interativa, assuma os padrões, registre as suposições e marque-as no rascunho.
-- Pule perguntas já respondidas na Fase 0; `"não sei"` / `"nenhuma"` é válida. No máximo uma rodada de follow-up se houver respostas vagas.
+### Phase 1 — Questionnaire (mandatory before any draft)
+Read [references/questionnaire.md](./references/questionnaire.md) for the 11 questions.
+- If all items have already been answered in Phase 0 or by the user's explicit audit/adjustment request, skip straight to Phase 2.
+- If the environment offers a native interactive question tool, use it in batches of up to 4 questions (recommended option first).
+- Without one, send a numbered list in chat and wait for answers.
+- In non-interactive runs, assume the defaults, record the assumptions, and mark them in the draft.
+- Skip questions already answered in Phase 0; `"I don't know"` / `"none"` is valid. At most one follow-up round if answers are vague.
 
-### Fase 2 — Filtrar o que entra
-Cada linha candidata só entra se **todas** forem verdadeiras:
-1. Se eu remover, o agente provavelmente errará? (se não, corte)
-2. Não é descobrível via listagem de arquivos, README, configs ou código? (se for, corte)
-3. É específica e verificável, não platitude (ex.: "escreva código limpo")?
-4. Vale o custo em **todo** turno?
+### Phase 2 — Filter what goes in
+Each candidate line goes in only if **all** are true:
+1. If I remove it, will the agent likely make a mistake? (if not, cut)
+2. Is it undiscoverable via file listings, README, configs, or code? (if discoverable, cut)
+3. Is it specific and verifiable, not a platitude (e.g., "write clean code")?
+4. Is it worth the cost on **every** turn?
 
-**Nunca inclua:** trechos longos de código/mocks, esquemas completos de banco ou API, instruções cognitivas genéricas (_"pense passo a passo"_, _"verifique duas vezes"_) ou setup único de desenvolvedor que pertence ao `README.md`/`CONTRIBUTING.md`.
-Destinos alternativos: doc em `docs/` + ponteiro (_progressive disclosure_); `AGENTS.md` aninhado em subpasta de monorepo; skill sob demanda; **linter, formatter, hook ou teste** quando a regra puder ser imposta por ferramenta.
+**Never include:** long code/mock snippets, complete database or API schemas, generic cognitive instructions (_"think step by step"_, _"double-check"_), or one-time developer setup that belongs in `README.md`/`CONTRIBUTING.md`.
+Alternative destinations: doc in `docs/` + pointer (_progressive disclosure_); nested `AGENTS.md` in a monorepo subfolder; on-demand skill; **linter, formatter, hook, or test** when the rule can be enforced by tooling.
 
-### Fase 3 — Redigir
-Siga a anatomia em 4 blocos (comandos, mapa sob demanda, restrições/armadilhas, portão de conclusão) e as regras em [references/questionnaire.md](./references/questionnaire.md). Omita seções vazias.
-- Imperativo, curto, uma ideia por bullet; comandos exatos e verificados com flags (incluindo comando barato para validar **um** arquivo/teste).
-- Ponteiros (`caminho/arquivo`) em vez de trechos de código copiados; confirme que cada caminho citado existe ou marque-o como opcional/gerado sem formatação ambígua.
-- **Nunca** inclua nomes de ferramentas ou sintaxe proprietária de um harness específico (ex.: slash commands, nomes internos de tools) no `AGENTS.md` gerado.
+### Phase 3 — Draft
+Follow the 4-block anatomy (commands, on-demand map, constraints/pitfalls, completion gate) and the rules in [references/questionnaire.md](./references/questionnaire.md). Omit empty sections.
+- Imperative, concise, one idea per bullet; exact, verified commands with flags (including a cheap command to validate **one** file/test).
+- Pointers (`path/to/file`) instead of copied code snippets; confirm that every referenced path exists, or mark it as optional/generated without ambiguous formatting.
+- **Never** include tool names or proprietary syntax of a specific harness (e.g., slash commands, internal tool names) in the generated `AGENTS.md`.
 
-### Fase 4 — Validar e aprovar
-1. Rode o validador [scripts/validate_agents_md.py](./scripts/validate_agents_md.py) no rascunho (se houver shell) ou confira manualmente: contagem de linhas contra o orçamento (60/80/150), existência de todos os caminhos citados, ausência de segredos, prefixo estático e conteúdo descobrível.
-2. Execute os comandos listados e os linters/testes de documentação ou EOL do repositório (se houver shell); corrija comandos quebrados ou marque `"não verificado"`.
-3. Mostre o rascunho/resumo ao usuário explicando o que foi **deixado de fora** e por quê; **peça aprovação antes de gravar** quando estiver criando do zero ou houver ambiguidade de escopo.
+### Phase 4 — Validate and approve
+1. Run the validator [scripts/validate_agents_md.py](./scripts/validate_agents_md.py) on the draft (if a shell is available) or check manually: line count against the budget (60/80/150), existence of all referenced paths, absence of secrets, static prefix, and discoverable content.
+2. Execute the listed commands and the repository's documentation or EOL linters/tests (if a shell is available); fix broken commands or mark `"unverified"`.
+3. Show the draft/summary to the user, explaining what was **left out** and why; **ask for approval before writing** when creating from scratch or when the scope is ambiguous.
 
-### Fase 5 — Entregar
-- Grave apenas `AGENTS.md` na raiz (e aninhados só se aprovados). Claude, Gemini e a maioria dos harnesses modernos já leem `AGENTS.md` por padrão; só crie symlink/ponteiro para outro nome de arquivo se o usuário pedir explicitamente por causa de ferramenta legada (nunca duplique conteúdo).
-- Explique a manutenção: comece mínimo; adicione linha **somente** quando o agente errar de novo; remova linhas obsoletas; revise a cada poucos meses.
+### Phase 5 — Deliver
+- Write only `AGENTS.md` at the root (and nested ones only if approved). Claude, Gemini, and most modern harnesses already read `AGENTS.md` by default; only create a symlink/pointer for another filename if the user explicitly asks for it because of a legacy tool (never duplicate content).
+- Explain maintenance: start minimal; add a line **only** when the agent makes the mistake again; remove obsolete lines; review every few months.
 
-## Portabilidade (fallbacks obrigatórios)
-- **Sem ferramenta de perguntas:** use lista numerada no chat.
-- **Sem shell:** pule a execução de comandos e marque `"não verificado"`.
-- **Sem acesso ao repositório:** conduza só o questionário e entregue o texto do arquivo.
-- **Portabilidade do arquivo gerado:** nunca cite ferramentas específicas de nenhum harness no `AGENTS.md`.
+## Portability (mandatory fallbacks)
+- **No question tool:** use a numbered list in chat.
+- **No shell:** skip command execution and mark `"unverified"`.
+- **No repository access:** run only the questionnaire and deliver the file text.
+- **Generated file portability:** never mention tools specific to any harness in `AGENTS.md`.

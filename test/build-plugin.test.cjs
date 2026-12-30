@@ -224,8 +224,8 @@ test('generates isolated plugins with agents and portable hooks without overwrit
       assert.deepEqual(marketplace, JSON.parse(fs.readFileSync(path.join(ROOT, '.claude-plugin', 'marketplace.json'), 'utf8')));
       assert.equal(marketplace.plugins[0].source, './');
       assert.equal(
-        fs.readFileSync(path.join(out, 'workflows', 'revisao-arquitetura.js'), 'utf8'),
-        fs.readFileSync(path.join(ROOT, 'workflows', 'revisao-arquitetura.js'), 'utf8')
+        fs.readFileSync(path.join(out, 'workflows', 'architecture-review.js'), 'utf8'),
+        fs.readFileSync(path.join(ROOT, 'workflows', 'architecture-review.js'), 'utf8')
       );
       const agent = fs.readFileSync(path.join(out, 'agents', 'assayer.md'), 'utf8');
       assert.doesNotMatch(agent, /^hooks:/m);
@@ -240,7 +240,7 @@ test('generates isolated plugins with agents and portable hooks without overwrit
       for (const event of ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'SubagentStop']) {
         assert.match(hooks.hooks[event].at(-1).hooks[0].command, /oathbound-hook.*plugin-loop-guard/);
       }
-      assert.equal(fs.existsSync(path.join(out, 'claude/hooks/redigir.js')), true);
+      assert.equal(fs.existsSync(path.join(out, 'claude/hooks/redact.js')), true);
       const nativeName = process.platform === 'win32' ? 'oathbound-hook.exe' : 'oathbound-hook';
       assert.equal(fs.existsSync(path.join(out, 'native', 'bin', nativeName)), true);
     } else {
@@ -314,12 +314,12 @@ test('generates a Codex marketplace with a portable plugin and complete skills',
   assert.match(fs.readFileSync(path.join(skills, 'git-commiter/agents/openai.yaml'), 'utf8'), /allow_implicit_invocation: true/);
   assert.deepEqual(fs.readdirSync(path.join(out, 'setup/agents')).sort(),
     ['assayer', 'breaker', 'scholar', 'scout', 'scribe', 'sentinel', 'smith', 'witness'].map(name => name + '.toml'));
-  const { verificar } = require('./agents/sincronia.js');
-  const contracts = require('./agents/regras-comuns.json');
-  for (const role of Object.keys(contracts.regras)) {
+  const { check } = require('./agents/sync.js');
+  const contracts = require('./agents/common-rules.json');
+  for (const role of Object.keys(contracts.rules)) {
     const profile = fs.readFileSync(path.join(out, 'setup/agents', role + '.toml'), 'utf8');
     assert.match(profile, new RegExp('^name = "' + role + '"', 'm'));
-    assert.deepEqual(verificar(profile, role, contracts, 'codex'), []);
+    assert.deepEqual(check(profile, role, contracts, 'codex'), []);
   }
   assert.deepEqual(fs.readFileSync(path.join(out, 'setup/hooks.json')), fs.readFileSync(path.join(ROOT, 'codex/hooks.json')));
   for (const file of fs.readdirSync(path.join(ROOT, 'skills'), { recursive: true, withFileTypes: true })) {
@@ -351,7 +351,7 @@ test('plugin manifests match VERSION and contain only fields supported by Antigr
 });
 
 test('architecture review limits execution to four read-only agents', async () => {
-  const source = fs.readFileSync(path.join(ROOT, 'workflows', 'revisao-arquitetura.js'), 'utf8');
+  const source = fs.readFileSync(path.join(ROOT, 'workflows', 'architecture-review.js'), 'utf8');
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   const run = new AsyncFunction('args', 'phase', 'pipeline', 'agent', source.replace('export const meta', 'const meta'));
   const calls = [];
@@ -364,13 +364,13 @@ test('architecture review limits execution to four read-only agents', async () =
 
   assert.match(await run(undefined, () => {}, pipeline, agent), /Provide the decision/);
   assert.equal(calls.length, 0);
-  const result = await run({ modulos: ['src'] }, title => phases.push(title), pipeline, agent);
+  const result = await run({ modules: ['src'] }, title => phases.push(title), pipeline, agent);
   assert.equal(result, 'Verification and synthesis');
   assert.equal(phases.length, 2);
   assert.equal(calls.length, 4);
   for (const call of calls) assert.deepEqual(call.tools, ['Read', 'Glob', 'Grep']);
   assert.match(calls[3].prompt, /Contracts.*Operations.*Migration/);
-  const scope = { modulos: ['src'] };
+  const scope = { modules: ['src'] };
   const simulate = (missing, synthesis) => {
     const labels = [];
     const result = run(scope, () => {}, pipeline, async (_prompt, { label }) => {
@@ -407,7 +407,7 @@ test('bumpVersion updates VERSION and manifests and rejects invalid versions', t
   fs.writeFileSync(path.join(tmp, '.antigravity-plugin', 'plugin.json'), '{"name":"oathbound","version":"0.1.0"}\n');
   fs.writeFileSync(path.join(tmp, '.claude-plugin', 'plugin.json'), '{"name":"oathbound","version":"0.1.0"}\n');
 
-  assert.throws(() => bumpVersion('invalida', tmp), /Usage:/);
+  assert.throws(() => bumpVersion('not-a-version', tmp), /Usage:/);
   const updated = bumpVersion('1.2.3-rc.1', tmp);
   assert.deepEqual(updated, ['VERSION', '.antigravity-plugin/plugin.json', '.claude-plugin/plugin.json', 'codex/plugin.json']);
   assert.equal(fs.readFileSync(path.join(tmp, 'VERSION'), 'utf8').trim(), '1.2.3-rc.1');

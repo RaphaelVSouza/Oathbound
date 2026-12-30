@@ -59,4 +59,4 @@ metadata before asserting a switch or quality/cost improvement.
 ## References
 
 - [Routing specification and validation matrix](../adaptive-model-routing.md)
-- [ADR 0002: closed Jev routing experiment](0002-roteamento-de-subagentes-com-jev.md)
+- [ADR 0002: closed Jev routing experiment](0002-subagent-routing-with-jev.md)

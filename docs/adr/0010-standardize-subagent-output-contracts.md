@@ -6,7 +6,7 @@ consulted: []
 informed: []
 ---
 
-<!-- Guide: docs/adr/como-escrever-adr.md. Target reading time: 5 to 10 minutes. -->
+<!-- Guide: docs/adr/how-to-write-adrs.md. Target reading time: 5 to 10 minutes. -->
 
 # 0010 - Standardize Subagent Output Contracts
 
@@ -104,17 +104,17 @@ Severity and CWE rules:
 
 ### 4. Consequences
 
-- **Good:** Uniform top/bottom envelope enables a single parser across all seven agents (`test/agents/contratos.js`) while preserving plain-text readability.
+- **Good:** Uniform top/bottom envelope enables a single parser across all seven agents (`test/agents/contracts.js`) while preserving plain-text readability.
 - **Good:** `sentinel` findings capture exploit preconditions, C/I/A impact, CWE validity, quoted evidence, and incomplete-coverage honesty (`No findings in scope.` + `COVERAGE`).
 - **Good:** `breaker` separates infrastructure blocks (`STATUS: BLOCKED`) from test verdicts (`RESULT: FAIL`), preserves reproducible steps, stores persistent artifacts under gitignored `.scratch/breaker/`, and mandates redaction of tokens, cookies, and PII.
 - **Bad:** Longer outputs exceed tight caller line caps if callers count envelope lines against the answer budget — _mitigation:_ keep `ANSWER` concise (up to 5 lines) independently of the 4-line envelope header and `GAPS:` footer.
-- **Bad:** Renaming `breaker`'s `STATUS` and `smith`/`scribe`'s `NOTE`/`PENDING` breaks parsers expecting the legacy labels — _mitigation:_ update all 21 subagent prompts, `test/agents/regras-comuns.json`, and `test/agents/contratos.js` in the same change.
+- **Bad:** Renaming `breaker`'s `STATUS` and `smith`/`scribe`'s `NOTE`/`PENDING` breaks parsers expecting the legacy labels — _mitigation:_ update all 21 subagent prompts, `test/agents/common-rules.json`, and `test/agents/contracts.js` in the same change.
 - **Bad:** LLM-assigned CVSS v4.0 scores may vary from analyst scoring — _mitigation:_ treat `SCORE` as indicative and permit `SCORE: not scored`.
 
 ### 5. Confirmation
 
-- `node test/agents/contratos.test.js` validates envelope compliance, `GAPS:` consistency on `PARTIAL`/`BLOCKED`, `sentinel` structured fields (`CWE-862`/`863`, rejection of `CWE-285` or `"No security vulnerabilities found in scope."`), `assayer` severities on `BUG`/`RISK`, `breaker` `RESULT` vs `STATUS`, and rejection of legacy `NOTE:`/`PENDING:`.
-- `node test/agents/model-routing.test.js` and `node test/agents/sincronia.js` verify prompt parity and contract markers across all 21 files (`claude/agents/*.md`, `agy/config/agents/*.md`, `codex/agents/*.toml`).
+- `node test/agents/contracts.test.js` validates envelope compliance, `GAPS:` consistency on `PARTIAL`/`BLOCKED`, `sentinel` structured fields (`CWE-862`/`863`, rejection of `CWE-285` or `"No security vulnerabilities found in scope."`), `assayer` severities on `BUG`/`RISK`, `breaker` `RESULT` vs `STATUS`, and rejection of legacy `NOTE:`/`PENDING:`.
+- `node test/agents/model-routing.test.js` and `node test/agents/sync.js` verify prompt parity and contract markers across all 21 files (`claude/agents/*.md`, `agy/config/agents/*.md`, `codex/agents/*.toml`).
 - `node tools/audit-docs.ts` verifies links and documentation references across the repository.
 
 ### 6. COBIT 2019 Traceability Mapping (Informative)
@@ -132,8 +132,8 @@ This ADR infers the following mapping to COBIT 2019 objectives (COBIT does not p
 
 ## References
 
-- [test/agents/contratos.js](../../test/agents/contratos.js) — Automated subagent output contract validators
-- [test/agents/regras-comuns.json](../../test/agents/regras-comuns.json) — Cross-harness shared safety and gate rules
+- [test/agents/contracts.js](../../test/agents/contracts.js) — Automated subagent output contract validators
+- [test/agents/common-rules.json](../../test/agents/common-rules.json) — Cross-harness shared safety and gate rules
 - COBIT 2019 Governance & Management Objectives ([ISACA](https://www.isaca.org/resources/news-and-trends/industry-news/2018/a-new-cobit-is-in-town-and-i-really-like-how-it-looks))
 - SARIF 2.1.0 OASIS Standard ([OASIS Errata 01](https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/sarif-v2.1.0-errata01.html)) & [GitHub code scanning SARIF support](https://docs.github.com/en/code-security/concepts/code-scanning/sarif-files)
 - FIRST CVSS v4.0 Specification ([FIRST](https://www.first.org/cvss/v4.0/))
