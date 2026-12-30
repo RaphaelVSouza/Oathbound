@@ -46,7 +46,7 @@ export function createToolGuard({ agents, binary, directory, guard = runGuard, e
     const policy = agents[event.agent];
     const tool = event.tool === 'bash' ? 'shell' : event.tool;
     if (!isAllowed(policy.tools, tool)) {
-      throw new Error(`Oathbound: the tool "${tool}" is not available to ${event.agent}.`);
+      throw new Error(`Oathbound: the tool "${tool}" is not available to ${event.agent}. Tools of this role: ${policy.tools.join(', ')}.`);
     }
     if (!Object.hasOwn(GUARDED, tool)) return;
     const input = event.input ?? {};

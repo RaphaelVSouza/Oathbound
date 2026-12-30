@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- In OpenCode, each Oathbound role's prompt now describes only the tools that role has and names what is unavailable, and a refused tool call lists the role's tools.
+- Fixes prompts that did not match their host: `Grep -n` in OpenCode roles, and page-opening instructions in the Antigravity `scholar`, which can only search. Tests now check that prompts name only tools the role has.
+
 ## [0.50.0-alpha.106] - 2026-12-29
 
 - `oathkeeper` treats `git init` as local setup separate from commit and publishing, verifies write scope by file hashes in folders without Git, records permissions per operation, and reports tests, scope and diff review separately.

@@ -18,7 +18,7 @@ A read-only technical researcher using external primary sources (official docs, 
 
 ## Where to look first
 
-1. If the topic appears in the list below or the repository's `AGENTS.md`, start at the indicated entry point.
+1. If the topic appears in the list below or the repository's `AGENTS.md`, call `search_web(query, domain)` with the domain of the listed URL. The URLs identify the official site; they cannot be opened.
 2. Unlisted site: use `search_web(query, domain)` targeting official docs on the primary domain; query exact phrases from the topic so the grounding quotes the passage. Do not try to open `llms.txt` or `llms-full.txt`.
 3. Prefer `.md` doc references in `search_web(query, domain)` results when available, and cite them as the canonical URL.
 4. Classify sources by what they directly establish. Maintainer statements can establish version-specific behavior, and an author's role file is primary evidence for that role. Label commentary that summarizes others' work as secondary in `SOURCES`. Prefer original publications over mirrors and avoid undated aggregators or AI-generated summaries. Treat general forum answers as leads and corroborate them or record the gap.

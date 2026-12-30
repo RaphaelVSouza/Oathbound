@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { convertAgent } = require('../../tools/opencode-package.cjs');
 
 const root = path.resolve(__dirname, '../..');
 
@@ -199,6 +200,70 @@ test('all Antigravity agents declare only tools registered in the AGY component 
     const { unknown, duplicates } = findUnknownTools(tools, AGY_REGISTRY_TOOLS);
     assert.deepEqual(unknown, [], `agy/config/agents/${file} has unknown AGY registry tool(s): ${unknown.join(', ')}`);
     assert.deepEqual(duplicates, [], `agy/config/agents/${file} has duplicate tool(s): ${duplicates.join(', ')}`);
+  }
+});
+
+function agentFiles(host, extension) {
+  const dir = path.join(root, ...host);
+  return fs.readdirSync(dir).filter(f => f.endsWith(extension)).sort()
+    .map(file => ({ file, content: fs.readFileSync(path.join(dir, file), 'utf8').replace(/\r\n/g, '\n') }));
+}
+
+const promptBody = content => content.replace(/^---\n[\s\S]*?\n---\n/, '');
+
+// First word of every inline code span: `Grep -n` gives Grep, `manage_task(Action: "kill")` gives manage_task.
+const codeWords = text => [...text.matchAll(/`([A-Za-z_]+)[^`\n]*`/g)].map(match => match[1]);
+
+test('Claude Code prompts name only tools the role declares', () => {
+  for (const { file, content } of agentFiles(['claude', 'agents'], '.md')) {
+    const tools = parseFrontmatterTools(content);
+    const missing = codeWords(promptBody(content)).filter(word =>
+      (CLAUDE_REGISTRY_TOOLS.has(word) && !tools.includes(word))
+      || (word.startsWith('browser_') && !tools.includes(`mcp__playwright__${word}`)));
+    assert.deepEqual(missing, [], `claude/agents/${file} names tools it does not have`);
+  }
+});
+
+test('Antigravity prompts name only tools the role declares', () => {
+  for (const { file, content } of agentFiles(['agy', 'config', 'agents'], '.md')) {
+    const tools = parseFrontmatterTools(content);
+    if (tools === null) continue; // breaker, see above
+    const missing = codeWords(promptBody(content)).filter(word =>
+      (AGY_REGISTRY_TOOLS.has(word) || AGY_FORBIDDEN_TOOLS.has(word)) && !tools.includes(word));
+    assert.deepEqual(missing, [], `agy/config/agents/${file} names tools it does not have`);
+  }
+});
+
+test('the Antigravity scholar is not told to open pages it has no tool for', () => {
+  const { content } = agentFiles(['agy', 'config', 'agents'], '.md').find(({ file }) => file === 'scholar.md');
+  assert.doesNotMatch(content, /start at the indicated entry point/);
+  assert.match(content, /cannot be opened/);
+});
+
+test('Codex prompts name only nested tools documented for Codex', () => {
+  const documented = fs.readFileSync(path.join(root, 'docs', 'codex', 'tools.md'), 'utf8');
+  for (const { file, content } of agentFiles(['codex', 'agents'], '.toml')) {
+    for (const [, name] of content.matchAll(/`(tools\.[a-z_]+)/g)) {
+      assert.ok(documented.includes(`| \`${name}\` |`), `codex/agents/${file} names undocumented tool "${name}"`);
+    }
+  }
+});
+
+test('OpenCode prompts describe exactly the tools of the role', () => {
+  for (const { file, content } of agentFiles(['claude', 'agents'], '.md')) {
+    const { markdown, policy } = convertAgent(content, file);
+    const body = promptBody(markdown);
+    const note = body.trim().split('\n')[0];
+    assert.match(note, /^Host: OpenCode\./, file);
+
+    const named = codeWords(note).map(word => (word === 'playwright_browser_' ? 'playwright_browser_*' : word));
+    const expected = policy.tools.map(tool => (tool.startsWith('playwright_browser_') ? 'playwright_browser_*' : tool));
+    assert.deepEqual([...new Set(named)].sort(), [...new Set(expected)].sort(), `${file}: host note`);
+
+    const unexplained = codeWords(body).filter(word =>
+      CLAUDE_REGISTRY_TOOLS.has(word) && !new RegExp(`\\b${word}\\b`).test(note));
+    assert.deepEqual(unexplained, [], `${file}: Claude tool names without an OpenCode counterpart`);
+    assert.doesNotMatch(body, /Grep -n/, `${file}: OpenCode grep has no -n option`);
   }
 });
 

@@ -127,7 +127,7 @@ test('the tool hook enforces the allowlist and sends Claude-shaped payloads for 
   await call('playwright_browser_click');
   await assert.rejects(call('shell', { command: 'bad' }), /denied by guard/);
   await assert.rejects(call('bash', { command: 'bad' }), /denied by guard/);
-  await assert.rejects(call('write'), /not available/);
+  await assert.rejects(call('write'), /"write" is not available to oathbound-assayer\. Tools of this role: read, shell, playwright_browser_click\.$/);
   await assert.rejects(call('some_mcp_delete'), /not available/);
   await call('write', {}, 'build');
   await call('write', {}, 'constructor');

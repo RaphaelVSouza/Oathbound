@@ -26,11 +26,32 @@ const DENIABLE_ACTIONS = ['read', 'glob', 'grep', 'edit', 'shell', 'webfetch', '
 // overrides these.
 const UNUSED_TOOLS = ['automation_*', 'opencode_*', 'machine_*', 'browser', 'browser_*', 'classify', 'cancel', 'cd', 'handoff', 'todowrite', 'generate_video'];
 
-const hostNote = (webFetch) => [
-  'Host: OpenCode. Read the Claude Code tool names below as follows: Read is `read` (path, offset, limit), Grep is `grep`, Glob is `glob`,',
-  `Bash and PowerShell are \`shell\`, Edit is \`edit\`, Write is \`write\`,${webFetch ? ` WebFetch is \`${webFetch}\` (url, find, section),` : ''} WebSearch is \`websearch\`, Skill is \`skill\`.`,
-  'Tools outside this role are refused. RTK output filtering is only present if the user installed it.',
-].join(' ');
+// How the prompt explains each tool, keyed by a tool of the role. OpenCode sends the full schemas itself,
+// so this only covers the names used in the Claude text and the arguments that matter most.
+const TOOL_NOTES = {
+  read: 'Read is `read` (path, offset, limit)',
+  grep: 'Grep is `grep` (pattern, path, include; returns line numbers)',
+  glob: 'Glob is `glob` (pattern, path)',
+  shell: 'Bash and PowerShell are `shell`',
+  edit: 'Edit is `edit`, or `patch` when that is the one offered',
+  write: 'Write is `write`',
+  oathbound_page: 'WebFetch is `oathbound_page` (url, find, section)',
+  websearch: 'WebSearch is `websearch`',
+  skill: 'Skill is `skill`',
+};
+
+const ABSENT_NOTES = { shell: 'shell', edit: 'file editing', oathbound_page: 'page fetching', websearch: 'web search', skill: 'skill loading' };
+
+function hostNote(tools) {
+  const notes = Object.keys(TOOL_NOTES).filter((tool) => tools.includes(tool)).map((tool) => TOOL_NOTES[tool]);
+  if (tools.some((tool) => tool.startsWith('playwright_browser_'))) notes.push('each browser_* tool is `playwright_browser_*`');
+  const absent = Object.keys(ABSENT_NOTES).filter((tool) => !tools.includes(tool)).map((tool) => ABSENT_NOTES[tool]);
+  return [
+    `Host: OpenCode. Your tools, by the Claude Code names used below: ${notes.join('; ')}.`,
+    `Not available to this role: ${[...absent, 'subagents'].join(', ')}. Other tools are refused.`,
+    ...(tools.includes('shell') ? ['RTK output filtering is only present if the user installed it.'] : []),
+  ].join(' ');
+}
 
 // For roles that edit or run long: the plugin's context notice asks for this.
 const HANDOFF = [
@@ -139,7 +160,8 @@ function convertAgent(raw, file, skillsDir = path.join(__dirname, '..', 'skills'
   const role = ROLE_TEXT[fields.name] ?? { replace: [], append: [] };
   const permissions = [...DENIABLE_ACTIONS.filter((action) => !granted.has(action)), ...UNUSED_TOOLS, ...(role.deny ?? [])]
     .map((action) => ({ action, resource: '*', effect: 'deny' }));
-  let text = body.replaceAll('mcp__playwright__', 'playwright_');
+  // OpenCode's grep has no `-n` option: it always returns line numbers.
+  let text = body.replaceAll('mcp__playwright__', 'playwright_').replaceAll('`Grep -n`', '`Grep`');
   for (const [from, to] of role.replace) {
     if (!text.includes(from)) throw new Error(`OpenCode role text no longer matches ${file}`);
     text = text.replace(from, () => to);
@@ -152,7 +174,7 @@ function convertAgent(raw, file, skillsDir = path.join(__dirname, '..', 'skills'
     `permissions: ${JSON.stringify(permissions)}`,
     '---',
     '',
-    hostNote(tools.includes('oathbound_page') ? 'oathbound_page' : null),
+    hostNote(tools),
     '',
     text,
     ...(role.append.length ? ['', ...role.append] : []),
