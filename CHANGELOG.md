@@ -17,6 +17,7 @@
 - Removes the unused Playwright templates `claude/settings.playwright.json` and `agy/config/mcp_config.playwright.json`, and `docs/audit-traceability-plan.md`.
 - The destructive guard now blocks `git rm` and `git worktree remove` for the roles it covers; it previously let both through.
 - The hooks now ignore the RTK prefix in all its forms, so a command gets the same decision with or without it. Previously `rtk run`, `rtk bypass`, `rtk err`, `rtk test`, `rtk summary`, RTK options and `rtk.exe` hid the command from the destructive guard, and the prefix could hide a repeated call from the loop guard.
+- The destructive guard now recognizes programs written with a path, quotes or an extension, such as `git.exe push`, `/bin/rm` or `npm.cmd publish`, and Git subcommands behind any global option, such as `git --git-dir=x push` or `git -P push`.
 
 ## [0.50.0-alpha.106] - 2026-12-29
 

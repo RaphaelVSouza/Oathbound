@@ -1,10 +1,47 @@
 use crate::guards::rtk;
-use regex::Regex;
+use regex::{Captures, Regex};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::sync::OnceLock;
 
 const COMMAND_START: &str = r"(?i)(?:^|[;&|\n(]|&&)\s*";
-const GIT_OPTIONS: &str = r"(?:\s+(?:--no-pager|-C\s+\S+|-c\s+\S+))*";
+/// Git's global options, which come before the subcommand. "-C" also matches "-c".
+const GIT_OPTIONS: &str = r#"(?:\s+(?:-p|--paginate|--bare|--no-[a-z-]+|--(?:literal|glob|noglob|icase)-pathspecs|(?:-C\s+|--exec-path=|--(?:git-dir|work-tree|namespace|config-env|attr-source|super-prefix)(?:=|\s+))(?:"[^"]*"|'[^']*'|\\.|[^\s"'])+))*"#;
+
+/// Programs the rules below look for at the start of a command.
+const PROGRAMS: &[&str] = &[
+    "rtk", "git", "gh", "npm", "pnpm", "yarn", "rm", "rmdir", "unlink", "shred", "bash", "sh",
+    "zsh", "cmd", "powershell", "pwsh",
+];
+
+/// Reduces a known program to its bare name: "C:\Git\cmd\git.exe" becomes "git".
+fn bare_programs(command: &str) -> Cow<'_, str> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| {
+        Regex::new(&format!(
+            r#"({COMMAND_START})(?:"([^"\n]+)"|'([^'\n]+)'|([^\s;&|()"']+))"#
+        ))
+        .unwrap()
+    });
+    re.replace_all(command, |found: &Captures| {
+        let program = found
+            .get(2)
+            .or_else(|| found.get(3))
+            .or_else(|| found.get(4))
+            .map_or("", |m| m.as_str());
+        let name = program.rsplit(['/', '\\']).next().unwrap_or(program);
+        let name = name.to_ascii_lowercase();
+        let name = [".exe", ".cmd", ".bat"]
+            .iter()
+            .find_map(|ext| name.strip_suffix(ext))
+            .unwrap_or(&name);
+        if PROGRAMS.contains(&name) {
+            format!("{}{name}", &found[1])
+        } else {
+            found[0].to_string()
+        }
+    })
+}
 
 fn re_git_mut() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -100,10 +137,13 @@ pub fn evaluate(payload: &Value) -> Option<String> {
         return Some("empty or missing command".to_string());
     }
 
-    if rtk::runs_shell_string(cmd) {
+    // Twice: the program behind an RTK prefix only starts the command once the prefix is gone.
+    let cmd = bare_programs(cmd);
+    if rtk::runs_shell_string(&cmd) {
         return Some("shell wrapper hides the actual command".to_string());
     }
-    let cmd = rtk::strip(cmd);
+    let cmd = rtk::strip(&cmd);
+    let cmd = bare_programs(&cmd);
     let cmd = cmd.as_ref();
     let lower = cmd.to_ascii_lowercase();
 
@@ -223,6 +263,72 @@ mod tests {
             assert!(evaluate(&payload).is_some(), "should block: {command}");
         }
         for command in ["git log -- rm", "git grep rm", "git diff rm.txt"] {
+            let payload = json!({ "tool_name": "Bash", "tool_input": { "command": command } });
+            assert!(evaluate(&payload).is_none(), "should allow: {command}");
+        }
+    }
+
+    #[test]
+    fn sees_programs_through_paths_quotes_and_extensions() {
+        for command in [
+            "git.exe push",
+            "GIT.EXE push",
+            "/usr/bin/git push",
+            r"C:\Git\cmd\git.exe push",
+            r#"& "C:\Program Files\Git\cmd\git.exe" push"#,
+            r#""git" push"#,
+            "git status;git.exe push",
+            "rtk git.exe push",
+            r#"& "C:\Program Files\rtk\rtk.exe" run git.exe push"#,
+            "git.exe -C sub worktree remove x",
+            "gh.exe pr merge 1",
+            "npm.cmd publish",
+            "/bin/rm -rf x",
+            "del/q x",
+        ] {
+            let payload = json!({ "tool_name": "Bash", "tool_input": { "command": command } });
+            assert!(evaluate(&payload).is_some(), "should block: {command}");
+        }
+        for command in [
+            "git.exe status",
+            r#"& "C:\Program Files\Git\cmd\git.exe" log"#,
+            "./rm/build.sh",
+            "./git.exe.txt push",
+            "cat docs/git.exe push",
+        ] {
+            let payload = json!({ "tool_name": "Bash", "tool_input": { "command": command } });
+            assert!(evaluate(&payload).is_none(), "should allow: {command}");
+        }
+    }
+
+    #[test]
+    fn sees_the_git_subcommand_through_global_options() {
+        for options in [
+            "--git-dir=x",
+            "--git-dir x",
+            "--work-tree='a b'",
+            "--namespace=n --bare",
+            "--config-env=a.b=C",
+            "--exec-path=/x",
+            "-P",
+            "-p",
+            "--no-optional-locks --literal-pathspecs",
+            r#"-C "a b""#,
+            r"-C a\ b",
+            "-c user.name='a b'",
+        ] {
+            for (sub, blocked) in [
+                ("push", true),
+                ("branch -D x", true),
+                ("status", false),
+                ("log -- push", false),
+            ] {
+                let command = format!("git {options} {sub}");
+                let payload = json!({ "tool_name": "Bash", "tool_input": { "command": command } });
+                assert_eq!(evaluate(&payload).is_some(), blocked, "{command}");
+            }
+        }
+        for command in ["git -C push status", "git --git-dir push status", "git --help push"] {
             let payload = json!({ "tool_name": "Bash", "tool_input": { "command": command } });
             assert!(evaluate(&payload).is_none(), "should allow: {command}");
         }
