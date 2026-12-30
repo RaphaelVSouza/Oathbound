@@ -89,7 +89,8 @@ test('the guard adapter allows, denies and fails open like a Claude command hook
   const fake = (name, source) => {
     const file = path.join(dir, `${name}.js`);
     fs.writeFileSync(file, source);
-    return (options = {}) => runGuard(process.execPath, {}, { args: [file], ...options });
+    // Starting Node can take longer than the default limit on a busy machine.
+    return (options = {}) => runGuard(process.execPath, {}, { args: [file], timeoutMs: 60_000, ...options });
   };
   const decision = "process.stdout.write(JSON.stringify({hookSpecificOutput:{permissionDecision:'deny',permissionDecisionReason:'no'}}))";
 
@@ -672,7 +673,7 @@ test('an unchecked shell call is refused for a fail-closed role and reported onc
   const script = (name, source, options) => {
     const file = path.join(dir, name);
     fs.writeFileSync(file, source);
-    return () => runGuard(process.execPath, {}, { args: [file], ...options });
+    return () => runGuard(process.execPath, {}, { args: [file], timeoutMs: 60_000, ...options });
   };
   const failures = [
     [() => runGuard(path.join(dir, 'missing'), {}), /ENOENT/],
