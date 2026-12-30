@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Redraws the agent icons in a solid style: `scout`, `sentinel` and `witness` in the README, and those three plus `scholar`, `scribe` and `assayer` in OpenCode Desktop.
+
 ## [0.50.0-alpha.116] - 2026-12-30
 
 - Adds `tools/usage-report.cjs`, which summarizes OpenCode token use per role and model ([usage](tools/README.md#token-usage-usage-reportcjs)).
