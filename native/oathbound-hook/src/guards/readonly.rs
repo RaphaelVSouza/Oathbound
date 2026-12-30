@@ -1,3 +1,4 @@
+use crate::guards::rtk;
 use regex::Regex;
 use std::sync::OnceLock;
 
@@ -162,17 +163,10 @@ pub fn command_name(token: &str) -> String {
 }
 
 fn check_segment(tokens: &[String]) -> Option<String> {
-    let mut start = 0;
-    let mut via_rtk = false;
-    if command_name(&tokens[0]) == "rtk" {
-        via_rtk = true;
-        start += 1;
-        if tokens.get(start).map(|s| s.as_str()) == Some("proxy") {
-            start += 1;
-        }
-        if start >= tokens.len() {
-            return Some("rtk without a subcommand".to_string());
-        }
+    let start = rtk::skip_prefix(tokens);
+    let via_rtk = start > 0;
+    if start >= tokens.len() {
+        return Some("rtk without a subcommand".to_string());
     }
     if tokens[start].contains('=') {
         return Some("variable assignment before command".to_string());

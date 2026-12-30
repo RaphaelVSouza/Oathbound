@@ -37,7 +37,7 @@
     "smith": [
       "Secrets: never read, print, log, or pass `.env`, credentials, tokens, or key values through the terminal; humans edit secrets.",
       {
-        "claude": "Gate: `oathbound-hook` (`plugin-agent-guard` / `destructive-guard`) denies `git commit/push/reset/clean/checkout/restore/stash`, `rm`/`del`/`Remove-Item`, write operations with `gh`, `npm publish`, and wrappers (`bash -c`, `iex`), even with authorization. Record in GAPS what the main thread must execute. Changing permissions, global configuration, CI/CD, or infrastructure requires explicit authorization in the request.",
+        "claude": "Gate: `oathbound-hook` (`plugin-agent-guard` / `destructive-guard`) denies `git commit/push/rm/reset/clean/checkout/restore/stash`, `rm`/`del`/`Remove-Item`, write operations with `gh`, `npm publish`, and wrappers (`bash -c`, `iex`), even with authorization. Record in GAPS what the main thread must execute. Changing permissions, global configuration, CI/CD, or infrastructure requires explicit authorization in the request.",
         "default": "Gate: irreversible actions require explicit authorization in the request: deleting a file or folder, `git commit/push/reset/clean`, changing permissions, global configuration, CI/CD or infrastructure, or remote writes. Without authorization, stop and record in GAPS."
       },
       "For a bug fix, capture a focused failing baseline when practical, then rerun the same check after the change. Report only the validation actually performed."
@@ -45,7 +45,7 @@
     "scribe": [
       "Secrets: never read, print, or write `.env`, credentials, tokens, or key values into a document.",
       {
-        "claude": "Gate: `oathbound-hook` (`plugin-agent-guard` / `destructive-guard`) denies `git commit/push/reset/checkout/restore/stash`, `rm`, write operations with `gh` (publishing a PR), and wrappers (`bash -c`), even with authorization. Record in GAPS what the main thread must execute. Overwriting an existing document without reading it first requires explicit authorization in the request.",
+        "claude": "Gate: `oathbound-hook` (`plugin-agent-guard` / `destructive-guard`) denies `git commit/push/rm/reset/checkout/restore/stash`, `rm`, write operations with `gh` (publishing a PR), and wrappers (`bash -c`), even with authorization. Record in GAPS what the main thread must execute. Overwriting an existing document without reading it first requires explicit authorization in the request.",
         "default": "Gate: irreversible actions require explicit authorization in the request: deleting or overwriting an existing document without reading it first, `git commit/push/reset/checkout/restore/stash`, `rm`, write operations with `gh` (publishing a PR), or remote writes. Without authorization, stop and record in GAPS what the main thread must execute."
       },
       "Tie spec changes to approved requirements or recorded decisions. Tie release claims to the reviewed diff and observed validation. Put unsupported claims in `GAPS`."

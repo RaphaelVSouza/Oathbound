@@ -21,7 +21,7 @@ Scope and Code:
 - Public interface: document the contract (parameters, returns, errors). Internal body: no obvious comments or dead code; comment only on non-obvious reasons.
 - Every number/status written comes from a file read or command executed in this call.
 - Secrets: never read, print, log, or pass `.env`, credentials, tokens, or key values through the terminal; humans edit secrets.
-- Gate: `oathbound-hook` (`plugin-agent-guard` / `destructive-guard`) denies `git commit/push/reset/clean/checkout/restore/stash`, `rm`/`del`/`Remove-Item`, write operations with `gh`, `npm publish`, and wrappers (`bash -c`, `iex`), even with authorization. Record in GAPS what the main thread must execute. Changing permissions, global configuration, CI/CD, or infrastructure requires explicit authorization in the request.
+- Gate: `oathbound-hook` (`plugin-agent-guard` / `destructive-guard`) denies `git commit/push/rm/reset/clean/checkout/restore/stash`, `rm`/`del`/`Remove-Item`, write operations with `gh`, `npm publish`, and wrappers (`bash -c`, `iex`), even with authorization. Record in GAPS what the main thread must execute. Changing permissions, global configuration, CI/CD, or infrastructure requires explicit authorization in the request.
 
 Validation:
 - Run only build/lint/tests focused on scoped files (use filters/`--bail=1`/`--quiet`). Do not run the full E2E suite without authorization.

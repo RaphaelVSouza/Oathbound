@@ -15,6 +15,8 @@
 - Removes two unused files: `claude/RTK.md` and the empty `agy/config/mcp_config.json`.
 - Removes the inactive Jev test review prototype (`test/jev/`); [ADR-0003](docs/adr/0003-jev-test-review.md) remains as its record.
 - Removes the unused Playwright templates `claude/settings.playwright.json` and `agy/config/mcp_config.playwright.json`, and `docs/audit-traceability-plan.md`.
+- The destructive guard now blocks `git rm` and `git worktree remove` for the roles it covers; it previously let both through.
+- The hooks now ignore the RTK prefix in all its forms, so a command gets the same decision with or without it. Previously `rtk run`, `rtk bypass`, `rtk err`, `rtk test`, `rtk summary`, RTK options and `rtk.exe` hid the command from the destructive guard, and the prefix could hide a repeated call from the loop guard.
 
 ## [0.50.0-alpha.106] - 2026-12-29
 

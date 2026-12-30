@@ -1,15 +1,16 @@
+use crate::guards::rtk;
 use regex::Regex;
 use serde_json::Value;
 use std::sync::OnceLock;
 
-const COMMAND_START: &str = r"(?i)(?:^|[;&|\n(]|&&)\s*(?:rtk\s+(?:proxy\s+)?)?";
+const COMMAND_START: &str = r"(?i)(?:^|[;&|\n(]|&&)\s*";
 const GIT_OPTIONS: &str = r"(?:\s+(?:--no-pager|-C\s+\S+|-c\s+\S+))*";
 
 fn re_git_mut() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(&format!(
-            r"{COMMAND_START}git{GIT_OPTIONS}\s+(commit|push|reset|clean|rebase|merge|cherry-pick|revert|am|apply|stash|checkout|restore|switch|filter-branch|gc|prune|update-ref|config|remote)\b"
+            r"{COMMAND_START}git{GIT_OPTIONS}\s+(commit|push|rm|reset|clean|rebase|merge|cherry-pick|revert|am|apply|stash|checkout|restore|switch|filter-branch|gc|prune|update-ref|config|remote|worktree\s+remove)\b"
         ))
         .unwrap()
     })
@@ -67,7 +68,9 @@ fn re_shell_wrapper() -> &'static Regex {
 
 fn re_eval() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(&format!(r"{COMMAND_START}(eval|invoke-expression|iex)\b")).unwrap())
+    RE.get_or_init(|| {
+        Regex::new(&format!(r"{COMMAND_START}(eval|invoke-expression|iex)\b")).unwrap()
+    })
 }
 
 fn extract_command<'a>(payload: &'a Value, tool_name: &str) -> Option<&'a str> {
@@ -97,6 +100,11 @@ pub fn evaluate(payload: &Value) -> Option<String> {
         return Some("empty or missing command".to_string());
     }
 
+    if rtk::runs_shell_string(cmd) {
+        return Some("shell wrapper hides the actual command".to_string());
+    }
+    let cmd = rtk::strip(cmd);
+    let cmd = cmd.as_ref();
     let lower = cmd.to_ascii_lowercase();
 
     if lower.contains("git") {
@@ -163,14 +171,18 @@ mod tests {
     #[test]
     fn evaluates_bash_and_powershell_commands() {
         for tool in ["Bash", "PowerShell"] {
-            let allow = json!({ "tool_name": tool, "tool_input": { "command": "git status --short" } });
+            let allow =
+                json!({ "tool_name": tool, "tool_input": { "command": "git status --short" } });
             assert!(evaluate(&allow).is_none());
 
             let deny = json!({ "tool_name": tool, "tool_input": { "command": "git commit -m x" } });
             assert!(evaluate(&deny).is_some());
 
             let missing = json!({ "tool_name": tool, "tool_input": { "cmd": "git status" } });
-            assert_eq!(evaluate(&missing).as_deref(), Some("empty or missing command"));
+            assert_eq!(
+                evaluate(&missing).as_deref(),
+                Some("empty or missing command")
+            );
         }
     }
 
@@ -186,11 +198,33 @@ mod tests {
             let deny_rm = json!({ "tool_name": tool, "tool_input": { "cmd": "rm -rf tmp" } });
             assert!(evaluate(&deny_rm).is_some());
 
-            let fallback_command = json!({ "tool_name": tool, "tool_input": { "command": "git push" } });
+            let fallback_command =
+                json!({ "tool_name": tool, "tool_input": { "command": "git push" } });
             assert!(evaluate(&fallback_command).is_some());
 
             let empty = json!({ "tool_name": tool, "tool_input": { "cmd": "   " } });
-            assert_eq!(evaluate(&empty).as_deref(), Some("empty or missing command"));
+            assert_eq!(
+                evaluate(&empty).as_deref(),
+                Some("empty or missing command")
+            );
+        }
+    }
+
+    #[test]
+    fn blocks_git_rm_without_blocking_lookalikes() {
+        for command in [
+            "git rm -r -- docs",
+            "git rm --cached a.txt",
+            "git -C sub rm a.txt",
+            "rtk git rm a.txt",
+            "git status && git rm a.txt",
+        ] {
+            let payload = json!({ "tool_name": "Bash", "tool_input": { "command": command } });
+            assert!(evaluate(&payload).is_some(), "should block: {command}");
+        }
+        for command in ["git log -- rm", "git grep rm", "git diff rm.txt"] {
+            let payload = json!({ "tool_name": "Bash", "tool_input": { "command": command } });
+            assert!(evaluate(&payload).is_none(), "should allow: {command}");
         }
     }
 

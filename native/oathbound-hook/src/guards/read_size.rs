@@ -1,4 +1,5 @@
 use crate::guards::readonly::{split_command, command_name};
+use crate::guards::rtk;
 use serde_json::Value;
 
 const MAX_LINES: i64 = 150;
@@ -46,18 +47,12 @@ fn limit_from(args: &[String], short_flags: &[&str], long_flags: &[&str]) -> Opt
 }
 
 fn check_segment(tokens: &[String]) -> Option<String> {
-    let mut start = 0;
-    if command_name(&tokens[0]) == "rtk" {
-        start += 1;
-        if tokens.get(start).map(|s| s.as_str()) == Some("proxy") {
-            start += 1;
-        }
-        if start >= tokens.len() {
-            return None;
-        }
-        if tokens[start] == "read" {
-            return Some("rtk read reads the entire file. Use Read with offset and limit".to_string());
-        }
+    let start = rtk::skip_prefix(tokens);
+    if start >= tokens.len() {
+        return None;
+    }
+    if start > 0 && tokens[start] == "read" {
+        return Some("rtk read reads the entire file. Use Read with offset and limit".to_string());
     }
     let cmd = command_name(&tokens[start]);
     let args = &tokens[start + 1..];

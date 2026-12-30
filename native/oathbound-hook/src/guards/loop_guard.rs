@@ -1,6 +1,7 @@
 //! Refuses a fourth identical tool call after three identical outcomes in `oathbound:*` subagents
 //! (ADR-0033). Keeps one small file of hashes per subagent. Every failure allows the call.
 
+use crate::guards::rtk;
 use regex::{Captures, Regex};
 use serde_json::{Value, json};
 use std::collections::hash_map::DefaultHasher;
@@ -40,6 +41,10 @@ fn signature(payload: &Value) -> String {
     if matches!(tool, "Bash" | "PowerShell" | "Monitor") {
         if let Some(fields) = input.as_object_mut() {
             fields.remove("description");
+            // RTK's own hook may add its prefix between the two events of one call.
+            if let Some(Value::String(command)) = fields.get_mut("command") {
+                *command = rtk::strip(command).into_owned();
+            }
         }
     }
     hash(&json!([tool, input]).to_string())
@@ -200,6 +205,19 @@ mod tests {
         assert!(refused(&dir));
         handle(&event("SubagentStop", "", Value::Null), &dir);
         assert!(!refused(&dir));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_rtk_prefix_does_not_hide_a_repeat() {
+        let dir = root("rtk");
+        let mut rewritten = event("PostToolUse", "", json!("a"));
+        rewritten["tool_input"]["command"] = json!("rtk npm test");
+        for _ in 0..3 {
+            assert!(!refused(&dir));
+            handle(&rewritten, &dir);
+        }
+        assert!(refused(&dir));
         let _ = fs::remove_dir_all(dir);
     }
 

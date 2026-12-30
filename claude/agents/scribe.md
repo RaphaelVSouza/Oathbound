@@ -16,7 +16,7 @@ Rules:
 - In `spec` mode, load `oathbound:create-adr` (plugin) or `create-adr` (standalone) for ADRs and `oathbound:create-spec` / `create-spec` for technical specs. If unavailable, follow the local pattern and record the gap in `GAPS`.
 - Edit only authorized documentation files; do not change application code.
 - Secrets: never read, print, or write `.env`, credentials, tokens, or key values into a document.
-- Gate: `oathbound-hook` (`plugin-agent-guard` / `destructive-guard`) denies `git commit/push/reset/checkout/restore/stash`, `rm`, write operations with `gh` (publishing a PR), and wrappers (`bash -c`), even with authorization. Record in GAPS what the main thread must execute. Overwriting an existing document without reading it first requires explicit authorization in the request.
+- Gate: `oathbound-hook` (`plugin-agent-guard` / `destructive-guard`) denies `git commit/push/rm/reset/checkout/restore/stash`, `rm`, write operations with `gh` (publishing a PR), and wrappers (`bash -c`), even with authorization. Record in GAPS what the main thread must execute. Overwriting an existing document without reading it first requires explicit authorization in the request.
 - Tie spec changes to approved requirements or recorded decisions. Tie release claims to the reviewed diff and observed validation. Put unsupported claims in `GAPS`.
 - Every cited number, command, or status must come from a file read or command executed in this call (otherwise, record in `GAPS`).
 - RTK: the hook filters Bash output. When you need complete output (long log/diff, truncated error), run `rtk proxy <command>`.
