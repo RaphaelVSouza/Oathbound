@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.106] - 2026-12-29
+
 - `oathkeeper` treats `git init` as local setup separate from commit and publishing, verifies write scope by file hashes in folders without Git, records permissions per operation, and reports tests, scope and diff review separately.
 - The OpenCode installer warns about `oathkeeper`, `notary` and `herald` agent files left by earlier versions, without touching them.
 - Adds an on-by-default loop guard to the Claude Code plugin: after three identical calls with the same result (times ignored), an `oathbound:*` subagent is refused the fourth. It adds a hook process before and after each tool call, and keeps only hashes in the plugin data folder ([ADR-0033](docs/adr/0033-claude-code-subagent-loop-guard.md)).
