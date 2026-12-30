@@ -31,6 +31,8 @@ The plugin never edits your configuration. Your own rules still apply to the Oat
 
 Skill IDs are the directory names in the installed `skills` folder. The commit skill is `git-commiter`.
 
+The guard, file access rules, tool limits, monitor and context rules cover only the `oathbound-*` roles. The main session and other subagents, such as OpenCode's own `general`, are deliberately left to your permission rules. Only [model routes](#model-routes) apply to every subagent.
+
 ## Models
 
 Agents inherit the parent session's model. To choose per tier (`sonnet`, `haiku`) or per agent, add an entry with options:
@@ -253,6 +255,7 @@ Limits:
 
 - The notice depends on OpenCode's experimental `experimental.step` hook. A host that never calls it gives no notice.
 - The numbers are our judgement, to be tuned from the log.
+- OpenCode's [warming](https://opencode.ai/docs/warming) does not extend a subagent's cache, because it skips subagent sessions. Set `providerCacheSeconds` to the provider's own cache lifetime even when warming is on.
 - Automatic compaction stays as the safety net.
 - If a follow-up cannot be checked, it goes through.
 
