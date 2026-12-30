@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.116] - 2026-12-30
+
 - Adds `tools/usage-report.cjs`, which summarizes OpenCode token use per role and model ([usage](tools/README.md#token-usage-usage-reportcjs)).
 - In OpenCode, `assayer`, `scout`, `sentinel` and `witness` are told the 150-line read limit up front, to avoid refused calls.
 - Oathkeeper reviews each finished change once and rechecks only what fixes touched. In OpenCode it also suggests a new session after a compaction or a change of topic.
