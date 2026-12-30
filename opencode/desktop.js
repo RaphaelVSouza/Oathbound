@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 const CHILD_LIMIT = 100;
 const PROJECT_SCAN_PAGES = 3;
 const PARENT_LOOKUP_BATCH = 12;
@@ -30,9 +32,11 @@ const cardFields = {
   status: { enum: ['running', 'idle', 'succeeded', 'failed', 'interrupted'] },
   lastActivityAt: { type: 'integer' },
   title: { type: 'string', maxLength: TITLE_LIMIT },
+  parentTitle: { type: 'string', maxLength: TITLE_LIMIT },
   attention: { enum: [...handoffs, ...runRefusals] },
+  attentionRevisions: array({ type: 'string', maxLength: 64 }, 2),
 };
-const optionalCardFields = ['lastActivityAt', 'title', 'attention'];
+const optionalCardFields = ['lastActivityAt', 'title', 'parentTitle', 'attention', 'attentionRevisions'];
 const unavailable = { unavailable: object({}) };
 
 // A plain portable definition keeps the locally installed package dependency-free.
@@ -52,9 +56,7 @@ const contract = {
     projectSnapshot: {
       input: object({ sessionID: sessionId }),
       output: object({
-        children: array(object({
-          ...cardFields, parentTitle: cardFields.title,
-        }, [...optionalCardFields, 'parentTitle']), CHILD_LIMIT),
+        children: array(object(cardFields, optionalCardFields), CHILD_LIMIT),
         limited: { type: 'boolean' },
       }),
       errors: unavailable,
@@ -73,20 +75,24 @@ function shortTitle(title) {
     : '';
 }
 
-function childCard({ id, agent, model, time, outcome, title }, flags) {
+function childCard({ id, agent, model, time, outcome, title }, flags, parentTitle) {
   const startedAt = timestamp(time?.busy) ? time.busy : undefined;
   const endedAt = timestamp(time?.idle) ? time.idle : undefined;
   const running = startedAt !== undefined && (endedAt === undefined || startedAt > endedAt);
   const status = running ? 'running' : outcome ?? 'idle';
   const lastActivityAt = running ? startedAt : endedAt;
-  const attention = [flags?.handoff, running ? flags?.refusal : undefined]
-    .find((entry) => entry && entry.time >= (startedAt ?? -Infinity))?.kind;
+  const activeFlags = [flags?.handoff, running ? flags?.refusal : undefined]
+    .filter((entry) => entry && entry.time >= (startedAt ?? -Infinity));
   const taskTitle = shortTitle(title);
   return {
     id, agent, model: model ? `${model.providerID}/${model.id}` : null, status,
     ...(lastActivityAt === undefined ? {} : { lastActivityAt }),
     ...(taskTitle ? { title: taskTitle } : {}),
-    ...(attention ? { attention } : {}),
+    ...(parentTitle ? { parentTitle } : {}),
+    ...(activeFlags.length ? {
+      attention: activeFlags[0].kind,
+      attentionRevisions: activeFlags.map(({ revision }) => revision),
+    } : {}),
   };
 }
 
@@ -98,6 +104,8 @@ export async function setupDesktop(ctx, disposers, { now = Date.now } = {}) {
     location?.directory === directory && location.workspaceID === ctx.location.workspaceID;
   const history = [];
   const attentionByChild = new Map();
+  const generation = randomUUID();
+  let revision = 0;
   const getSession = (sessionID) => ctx.session.get({ sessionID }).catch(() => null);
   const getAnchor = (sessionID) => sessionIdMatches(sessionID) ? getSession(sessionID) : null;
   const unavailableSession = (call) => call.error('unavailable', 'Session unavailable in this location.', {});
@@ -109,10 +117,11 @@ export async function setupDesktop(ctx, disposers, { now = Date.now } = {}) {
       if (!inLocation(parent?.location)) return unavailableSession(call);
       const page = await ctx.session.list({ directory, parentID: sessionID, limit: CHILD_LIMIT }).catch(() => null);
       if (!page) return unavailableActivity(call);
+      const parentTitle = shortTitle(parent.title);
       const children = page.data
         .filter((child) => child.parentID === sessionID && inLocation(child.location)
           && child.agent?.startsWith('oathbound-'))
-        .map((child) => childCard(child, attentionByChild.get(child.id)));
+        .map((child) => childCard(child, attentionByChild.get(child.id), parentTitle));
       const ids = new Set(children.map(({ id }) => id));
       const timeline = history.filter((entry) => ids.has(entry.sessionID)).slice(0, TIMELINE_LIMIT);
       return { children, timeline };
@@ -153,9 +162,7 @@ export async function setupDesktop(ctx, disposers, { now = Date.now } = {}) {
       for (const child of candidates) {
         const parent = parents.get(child.parentID);
         if (!parent) continue;
-        const card = childCard(child, attentionByChild.get(child.id));
-        const parentTitle = shortTitle(parent.title);
-        if (parentTitle) card.parentTitle = parentTitle;
+        const card = childCard(child, attentionByChild.get(child.id), shortTitle(parent.title));
         (needsAttention(card) ? attention : other).push(card);
       }
       return {
@@ -181,7 +188,7 @@ export async function setupDesktop(ctx, disposers, { now = Date.now } = {}) {
     if (slot) {
       const flags = attentionByChild.get(session);
       attentionByChild.delete(session);
-      attentionByChild.set(session, { ...flags, [slot]: entry });
+      attentionByChild.set(session, { ...flags, [slot]: { ...entry, revision: `${generation}:${++revision}` } });
       if (attentionByChild.size > ATTENTION_LIMIT) attentionByChild.delete(attentionByChild.keys().next().value);
     }
     history.unshift(entry);

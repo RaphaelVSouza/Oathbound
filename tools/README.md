@@ -67,10 +67,15 @@ node tools/install.ts [options]
 Supported options:
 - `--global`: Installs Claude and agy agents and stores the manifest and Claude agent guards in `~/.oathbound/`.
 - `--project <dir>`: Installs into a specific project directory.
-- `--runner all|claude|agy|codex`: Selects the target runner. Select `codex` to install its agents. With `--global`, also installs `oathbound-hook` under `~/.codex/hooks/` and merges `~/.codex/hooks.json`. `all` includes Claude and agy.
+- `--runner all|claude|agy|codex|opencode`: Selects the target runner. Select `codex` to install its agents. With `--global`, also installs `oathbound-hook` under `~/.codex/hooks/` and merges `~/.codex/hooks.json`. `all` includes Claude and agy, not OpenCode; `opencode` is opt-in and installs under `$OPENCODE_CONFIG_DIR/plugins/oathbound` or `~/.config/opencode/plugins/oathbound` globally, or `.opencode/plugins/oathbound` for a project.
 - `--upgrade`: Updates an existing installation, displaying text diffs and a size summary for changed native binaries.
+- `--dry-run`: With `--runner opencode`, reports changes without writing files.
+- `--uninstall`: With `--runner opencode`, removes unedited installed files and reports preserved files.
 - `--audit-docs`: Installs documentation audit configuration.
 - `--no-dedupe-skills`: Disables automatic skill deduplication.
+- `--hooks-only`: With `--global`, updates hook configuration and the native binary without reinstalling plugin assets.
+- `--codex-subagent-guard`: With `--global --runner codex`, selects the default subagent-only guard.
+- `--codex-session-wide-guard`: With `--global --runner codex`, selects the session-wide guard for older or unverified Codex versions.
 - `--exclude-skills <list>`: Comma-separated Oathbound skill names to omit during install.
 - `--include-skills <list>`: Comma-separated Oathbound skill names to keep even when marked redundant or excluded.
 - `--keep-redundant-skills`: Keeps Oathbound skills that overlap active CLI built-in/bundled skills.
@@ -102,7 +107,7 @@ node tools/upgrade-global.ts
 node tools/upgrade-global.ts --runner codex --build-hook
 ```
 
-Options: `--runner <all|claude|agy|codex>` (`all` includes all three CLIs; missing CLIs are skipped), `--build-hook` (runs `cargo build --locked --release` first), `--no-prune`, `--home <dir>`, `--exclude-skills <list>`, `--include-skills <list>`, `--keep-redundant-skills`, and `--disable-builtins`. Run `/hooks` in Codex CLI afterwards to trust updated `~/.codex/hooks.json`.
+Options: `--runner <all|claude|agy|codex>` (`all` includes all three CLIs; missing CLIs are skipped), `--build-hook` (runs `cargo build --locked --release` first), `--no-prune`, `--home <dir>`, `--exclude-skills <list>`, `--include-skills <list>`, `--keep-redundant-skills`, and `--disable-builtins`. Run `/hooks` in Codex CLI afterwards to trust updated `~/.codex/hooks.json`. OpenCode is not included; upgrade it separately with `node tools/install.ts --runner opencode --global --upgrade`.
 
 ## Hook Benchmark (`bench-hooks.cjs`)
 
@@ -120,7 +125,7 @@ The default is 25 runs.
 
 Create the parent directory and run `node tools/build-plugin.cjs <claude|agy|codex|opencode> <destination> [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--home <dir>]`. The destination must be new and inside the repository. The generator does not overwrite existing files, applies [skill-conflicts.json](skill-conflicts.json) and optional `~/.oathbound/install-config.json` filtering, and injects the version from `VERSION` into generated manifests. Validate with `claude plugin validate <destination>` or `agy plugin validate <destination>`, as appropriate.
 
-The `claude` build requires the native hook binary and fails with `Native hook binary not found` when none exists; `agy` and `codex` builds do not use it. Lookup order:
+The `claude` and `opencode` builds require the native hook binary and fail with `Native hook binary not found` when none exists; `agy` and `codex` builds do not use it. Lookup order:
 
 1. `OATHBOUND_NATIVE_BIN`
 2. `native/bin/oathbound-hook-<platform>-<arch>[.exe]`
@@ -133,6 +138,8 @@ Build it with `cargo build --locked --release --manifest-path native/oathbound-h
 For Codex CLI, run `node tools/build-plugin.cjs codex dist/codex`.
 The generated destination is the local marketplace root and contains the plugin
 in `plugins/oathbound/`. The compatibility manifest uses the packaged Oathbound logo for the plugin listing and composer. Follow the [manual installation](../README.md#2-local-plugin-for-codex-cli).
+
+For OpenCode, run `node tools/build-plugin.cjs opencode dist/opencode`. The package contains `package.json`, `policy.json`, converted agents, skills, the server plugin files, the GUI panel and the native hook. Install it with `node tools/install.ts --runner opencode --global` or `--project <dir>`; see [OpenCode plugin usage](../docs/opencode/README.md).
 
 ## Oathkeeper Receipt Contract
 

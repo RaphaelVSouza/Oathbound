@@ -87,7 +87,9 @@ test('Desktop RPC scopes child status and clips history to safe fields', async (
     record({ kind: 'loop-refused', session: otherChild.id });
   }
   record({ kind: 'guard-refused', session: child.id });
-  assert.equal((await snapshot(parent.id)).children[0].attention, 'handoff');
+  const before = (await snapshot(parent.id)).children[0];
+  assert.equal(before.attention, 'handoff');
+  assert.equal(before.attentionRevisions.length, 2);
   assert.ok(!(await snapshot(parent.id)).timeline.some(({ kind }) => kind === 'handoff'));
   child.time.idle = now;
   assert.equal((await snapshot(parent.id)).children[0].attention, 'handoff');
@@ -105,6 +107,47 @@ test('Desktop RPC scopes child status and clips history to safe fields', async (
   await settle();
   assert.equal(published.at(-1), 'disposed');
   assert.equal(published.length, 4);
+});
+
+test('scope snapshots share incident revisions and distinguish new incidents at the same time', async () => {
+  const { setupDesktop } = await load('desktop.js');
+  const location = { directory: DIR };
+  const parent = { id: 'ses-parent', location, title: 'Review changes' };
+  const child = { id: 'ses-child', parentID: parent.id, location, agent: 'oathbound-scout',
+    time: { busy: 5 } };
+  const { ctx } = host({ sessions: { [parent.id]: parent } });
+  ctx.session.list = async () => ({ data: [child] });
+  let rpc;
+  ctx.rpc = { register: async (_contract, handlers) => {
+    rpc = handlers;
+    return { events: { emit: async () => {} }, dispose: async () => {} };
+  } };
+  const read = async (method = 'snapshot') => (await rpc[method]({ sessionID: parent.id })).children[0];
+  const incident = (kind) => ({ kind, session: child.id });
+  const disposers = [];
+  const record = await setupDesktop(ctx, disposers, { now: () => 10 });
+  record(incident('handoff'));
+  const first = await read();
+  assert.equal(first.parentTitle, 'Review changes');
+  assert.deepEqual(await read('projectSnapshot'), first);
+  record(incident('notice'));
+  assert.deepEqual(await read(), first);
+  record(incident('handoff'));
+  const second = await read();
+  assert.equal(second.attention, first.attention);
+  assert.notDeepEqual(second.attentionRevisions, first.attentionRevisions);
+  record(incident('guard-refused'));
+  const third = await read();
+  assert.equal(third.attention, 'handoff');
+  assert.equal(third.attentionRevisions[0], second.attentionRevisions[0]);
+  assert.equal(third.attentionRevisions.length, 2);
+  child.time.busy = 11;
+  assert.equal((await read()).attentionRevisions, undefined);
+  child.time.busy = 5;
+  disposers[0]();
+  const afterReload = await setupDesktop(ctx, [], { now: () => 10 });
+  afterReload(incident('handoff'));
+  assert.notDeepEqual((await read()).attentionRevisions, first.attentionRevisions);
 });
 
 test('project snapshot scans recent activity and verifies both child and parent locations', async () => {
@@ -204,7 +247,16 @@ test('the built plugin records a guard refusal and handoff notice without disk l
   assert.deepEqual(result.timeline.map(({ kind }) => kind), ['notice', 'guard-refused']);
 });
 
-test('Desktop explains attention, toggles finished tasks, and opens only current child conversations', async () => {
+const widget = (options, children) => ({ options, children });
+const findNodes = (node, predicate) => [
+  ...(predicate(node.options) ? [node.options] : []),
+  ...(Array.isArray(node.children) ? node.children.flatMap((child) => findNodes(child, predicate)) : []),
+];
+const findButtons = (node, label = 'Open conversation') => findNodes(node, ({ text }) => text === label);
+const boardView = (tree) => tree.children.at(-1).children[0];
+const view = { Memo: (_, _version, render) => render(), Handler: (run) => run };
+
+function desktopHarness() {
   const requests = [];
   const commands = [];
   const panels = [];
@@ -212,47 +264,61 @@ test('Desktop explains attention, toggles finished tasks, and opens only current
   const toggled = [];
   const opened = [];
   const delayed = [];
+  const state = { serverID: 'local', tabId: 'tab-1', reviews: [], writes: 0 };
+  const storeListeners = [];
   let onConnected;
-  let tabId = 'tab-1';
-  let openError;
-  let serverID = 'local';
   const server = {
     OnEvent: (name) => ({ Connect: (run) => listeners.set(name, run) }),
     Connected: { Connect: (run) => { onConnected = run; } },
     RpcAsync: (...args) => new Promise((resolve) => requests.push({ args, resolve })),
   };
   const services = {
-    Server: server, Servers: { Current: () => serverID }, Layout: { TogglePanel: (id) => toggled.push(id) },
+    Server: server, Servers: { Current: () => state.serverID }, Layout: { TogglePanel: (id) => toggled.push(id) },
+    Store: { Value: (name) => {
+      assert.equal(name, 'card-review');
+      return { Get: () => state.reviews, Set: (value) => {
+        state.writes++;
+        state.reviews = value;
+        for (const listener of storeListeners) listener();
+      }, Changed: { Connect: (run) => storeListeners.push(run) }, Version: () => state.writes };
+    } },
     Tabs: { Open: ({ sessionId, server }) => {
       opened.push({ sessionId, server });
-      if (openError) throw openError;
-      return tabId;
+      if (state.openError) throw state.openError;
+      return state.tabId;
     } },
   };
-  const widget = (options, children) => ({ options, children });
-  const findButtons = ({ options, children }, label = 'Open conversation') => {
-    if (options.text === label) return [options];
-    return Array.isArray(children) ? children.flatMap((child) => findButtons(child, label)) : [];
-  };
-  const ui = { text: widget, button: widget, row: widget, col: widget, icon: widget };
+  const ui = { text: widget, button: widget, row: widget, col: widget, icon: widget, dragItem: widget, dropZone: widget };
   const setup = {
     GetService: (name) => services[name],
     CreateSignal: () => ({ Fire() {}, Version: () => 0 }),
     AddPanel: (panel) => panels.push(panel),
     AddCommand: (command) => commands.push(command),
   };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../opencode/gui/init.js'), 'utf8'), {
-    module: {}, require: (id) => id === '@opencode/ui' ? ui : { defineWindow: (run) => run(setup) },
-    task: { spawn: (run) => run(), delay: (_seconds, run) => delayed.push(run) },
-  });
+  const mount = () => {
+    vm.runInNewContext(fs.readFileSync(require.resolve('../opencode/gui/init.js'), 'utf8'), {
+      module: {}, require: (id) => id === '@opencode/ui' ? ui : { defineWindow: (run) => run(setup) },
+      task: { spawn: (run) => run(), delay: (_seconds, run) => delayed.push(run) },
+    });
+    return panels.at(-1);
+  };
+  const respond = async (children) => {
+    requests.at(-1).resolve({ ok: true, json: { output: { children } } });
+    await settle();
+  };
+  return { mount, requests, commands, listeners, toggled, opened, delayed, state, respond,
+    connect: (connected) => onConnected(connected) };
+}
+
+test('Desktop explains attention, toggles finished tasks, and opens only current child conversations', async () => {
+  const { mount, requests, commands, listeners, toggled, opened, delayed, state, respond, connect } = desktopHarness();
+  const panel = mount();
   assert.equal(commands[0].slash.name, 'oathbound');
   commands[0].run();
   assert.deepEqual(toggled, ['main']);
 
-  const [panel] = panels;
   const first = { sessionId: 'ses-first', directory: DIR };
   const second = { sessionId: 'ses-second', directory: DIR };
-  const view = { Memo: (_, _version, render) => render(), Handler: (run) => run };
   panel.onFocus(first);
   panel.onFocus(second);
   assert.equal(JSON.stringify(requests[1].args),
@@ -297,12 +363,12 @@ test('Desktop explains attention, toggles finished tasks, and opens only current
   assert.equal(requests.length, 4);
   const updated = panel.render(view, second);
   const content = JSON.stringify(updated);
-  assert.equal(updated.children[1].options.wrap, true);
-  for (const lane of updated.children[1].children) {
+  assert.equal(boardView(updated).options.wrap, true);
+  for (const lane of boardView(updated).children) {
     assert.equal(lane.options.w, 216);
     assert.equal(lane.options.grow, 1);
   }
-  const lanes = Object.fromEntries(updated.children[1].children.map(({ options, children }) =>
+  const lanes = Object.fromEntries(boardView(updated).children.map(({ options, children }) =>
     [options.key, { heading: children[0].options.text ?? children[0].options, cards: children.slice(1).map((card) => card.options.key) }]));
   assert.deepEqual(JSON.parse(JSON.stringify(lanes)), {
     'Needs attention': { heading: 'Needs attention · 3', cards: ['ses-handoff', 'ses-failed', 'ses-interrupted'] },
@@ -315,7 +381,7 @@ test('Desktop explains attention, toggles finished tasks, and opens only current
   assert.match(content, /Run failed/);
   assert.match(content, /Run interrupted/);
   assert.doesNotMatch(content, /Private details|Recent incidents/);
-  const finishedToggle = (tree) => tree.children[1].children[2].children[0].options;
+  const finishedToggle = (tree) => boardView(tree).children[2].children[0].options;
   assert.equal(findButtons(updated).length, 5);
   finishedToggle(updated).onPress();
   const expanded = panel.render(view, second);
@@ -324,24 +390,24 @@ test('Desktop explains attention, toggles finished tasks, and opens only current
   assert.equal(openButtons.length, 6);
   openButtons[5].onPress();
   assert.deepEqual(opened, [{ sessionId: 'ses-child', server: 'local' }]);
-  tabId = null;
+  state.tabId = null;
   openButtons[0].onPress();
   assert.deepEqual(opened[1], { sessionId: 'ses-handoff', server: 'local' });
   const retryButtons = () => findButtons(panel.render(view, second), 'Could not open. Retry');
   assert.equal(retryButtons().length, 1);
-  tabId = 'tab-1';
-  openError = new Error('Server disconnected');
+  state.tabId = 'tab-1';
+  state.openError = new Error('Server disconnected');
   retryButtons()[0].onPress();
   assert.equal(retryButtons().length, 1);
-  openError = undefined;
+  state.openError = undefined;
   retryButtons()[0].onPress();
   assert.equal(retryButtons().length, 0);
   finishedToggle(expanded).onPress();
   assert.doesNotMatch(JSON.stringify(panel.render(view, second)), /Update the panel/);
-  serverID = 'remote';
+  state.serverID = 'remote';
   openButtons[0].onPress();
   assert.equal(opened.length, 4);
-  serverID = 'local';
+  state.serverID = 'local';
   panel.onFocus(first);
   openButtons[0].onPress();
   assert.equal(opened.length, 4);
@@ -353,10 +419,6 @@ test('Desktop explains attention, toggles finished tasks, and opens only current
   assert.match(unavailable, /Task board unavailable/);
   assert.doesNotMatch(unavailable, /oathbound-witness/);
   panel.onFocus(second);
-  const respond = async (children) => {
-    requests.at(-1).resolve({ ok: true, json: { output: { children } } });
-    await settle();
-  };
   await respond([]);
   const dispatch = (type, data) => listeners.get(type)({ type, data, serverId: 'local', directory: DIR });
   dispatch('session.created', { info: { parentID: second.sessionId } });
@@ -371,7 +433,7 @@ test('Desktop explains attention, toggles finished tasks, and opens only current
   await respond([]);
   removedChildButton.onPress();
   assert.equal(opened.length, 4);
-  onConnected(true);
+  connect(true);
   assert.equal(requests.length, 10);
   await respond([]);
   assert.match(JSON.stringify(panel.render(view, second)), /No active work/);
@@ -379,11 +441,11 @@ test('Desktop explains attention, toggles finished tasks, and opens only current
   const narrow = { ...second, width: 360 };
   const narrowBoard = () => panel.render(view, narrow);
   const click = (label) => findButtons(narrowBoard(), label)[0].onPress();
-  assert.equal(narrowBoard().children[1].children[0].options.w, 'full');
+  assert.equal(boardView(narrowBoard()).children[0].options.w, 'full');
   click('Show board');
-  assert.equal(narrowBoard().children[1].options.wrap, true);
+  assert.equal(boardView(narrowBoard()).options.wrap, true);
   click('Show compact list');
-  assert.equal(panel.render(view, { ...second, width: 800 }).children[1].children[0].options.w, 'full');
+  assert.equal(boardView(panel.render(view, { ...second, width: 800 })).children[0].options.w, 'full');
 
   click('This project');
   const abandoned = requests.at(-1);
@@ -442,9 +504,132 @@ test('Desktop explains attention, toggles finished tasks, and opens only current
   await respond([]);
   findButtons(panel.render(view, otherDirectory), 'This project')[0].onPress();
   await respond([]);
-  serverID = 'remote';
+  state.serverID = 'remote';
   panel.onFocus(otherDirectory);
   assert.equal(requests.at(-1).args[1], 'snapshot');
   assert.equal(requests.at(-1).args[3].server, 'remote');
   await respond([]);
+});
+
+test('Desktop card details share reversible review marks and reject stale drops', async () => {
+  const { mount, state, requests, respond } = desktopHarness();
+  let panel = mount();
+  const props = { sessionId: 'ses-parent', directory: DIR, width: 820 };
+  const flagged = { id: 'ses-flagged', title: 'Audit startup', parentTitle: 'Release review', agent: 'oathbound-sentinel',
+    status: 'running', attention: 'handoff', attentionRevisions: ['first'], lastActivityAt: 10 };
+  const complete = { id: 'ses-complete', agent: 'oathbound-scribe', status: 'succeeded', lastActivityAt: 20 };
+  const failed = { id: 'ses-failed', agent: 'oathbound-smith', status: 'failed', lastActivityAt: 30 };
+  const flaggedFailure = { ...failed, attention: 'handoff', attentionRevisions: ['failed-handoff'] };
+  const render = () => panel.render(view, props);
+  const text = () => JSON.stringify(render());
+  const button = (label) => findButtons(render(), label)[0];
+  const click = (label) => button(label).onPress();
+  const drag = (id) => findNodes(render(), (node) => node.key === `drag-${id}` && typeof node.data === 'string')[0];
+  const drop = () => findNodes(render(), (node) => typeof node.onDrop === 'function')[0];
+
+  panel.onFocus(props);
+  await respond([flagged, complete, flaggedFailure]);
+  click('Details');
+  assert.match(text(), /Card details.*Audit startup.*From: Release review.*Handoff requested/);
+  assert.doesNotMatch(text(), /Mark reviewed/);
+  const firstDrop = drop();
+  const firstDrag = drag(flagged.id);
+  firstDrop.onDrop({ group: firstDrag.group, data: 'unrecognized' });
+  firstDrop.onDrop({ group: 'foreign-group', data: firstDrag.data });
+  assert.equal(state.writes, 0);
+  firstDrop.onDrop(firstDrag);
+  assert.match(text(), /Attention acknowledged/);
+  assert.match(text(), /Needs attention · 1/);
+  click('Undo acknowledgement');
+  assert.match(text(), /Needs attention · 2/);
+  click('Acknowledge');
+  const undoOld = button('Undo acknowledgement').onPress;
+  click('Refresh');
+  const newIncident = { ...flagged, attentionRevisions: ['second', 'refusal'] };
+  await respond([newIncident, complete, flaggedFailure]);
+  undoOld();
+  firstDrop.onDrop(firstDrag);
+  assert.equal(state.writes, 3);
+  assert.match(text(), /Needs attention · 2/);
+
+  click('Acknowledge');
+  const failureDrop = drop();
+  failureDrop.onDrop(drag(failed.id));
+  assert.match(text(), /Needs attention · 0/);
+  click('Refresh');
+  const finishedHandoff = { ...newIncident, status: 'succeeded', lastActivityAt: 15, attentionRevisions: ['second'] };
+  await respond([finishedHandoff, complete, failed]);
+  assert.match(text(), /Needs attention · 0/);
+  assert.match(text(), /Finished · 3 — Show/);
+  click('Finished · 3 — Show');
+  const reviewDrop = drop();
+  reviewDrop.onDrop(drag(complete.id));
+  assert.match(text(), /This run is reviewed/);
+  click('Undo review');
+  click('Show compact list');
+  assert.equal(drop(), undefined);
+  click('Mark reviewed');
+  assert.match(text(), /This run is reviewed/);
+  assert.doesNotMatch(JSON.stringify(state.reviews), /Audit startup|Release review|Handoff requested/);
+
+  click('This project');
+  await respond([finishedHandoff, complete, failed]);
+  assert.match(text(), /Needs attention · 0/);
+  click('Finished · 3 — Show');
+  assert.match(text(), /Reviewed/);
+  panel.onClose(props);
+  panel = mount();
+  panel.onFocus(props);
+  await respond([finishedHandoff, complete, failed]);
+  assert.match(text(), /Needs attention · 0/);
+  click('Finished · 3 — Show');
+  assert.match(text(), /Reviewed/);
+
+  click('This project');
+  await respond([finishedHandoff, complete, failed]);
+  click('Finished · 3 — Show');
+  const finished = boardView(render()).children.at(-1);
+  findButtons(finished, 'Details')[1].onPress();
+  const undoReview = button('Undo review').onPress;
+  click('Refresh');
+  requests.at(-1).resolve({ ok: false });
+  await settle();
+  assert.equal(button('Undo review').disabled, true);
+  undoReview();
+  const writes = state.writes;
+  click('Refresh');
+  await respond([finishedHandoff, { ...complete, lastActivityAt: 40 }, { ...failed, lastActivityAt: 50 }]);
+  undoReview();
+  assert.equal(state.writes, writes);
+  assert.match(text(), /Needs attention · 1/);
+  assert.match(text(), /Mark reviewed/);
+  assert.doesNotMatch(text(), /This run is reviewed/);
+
+  const reviewNew = button('Mark reviewed').onPress;
+  state.serverID = 'another-server';
+  reviewNew();
+  assert.equal(state.writes, writes);
+  panel.onFocus(props);
+  await respond([newIncident, complete, failed]);
+  assert.match(text(), /Needs attention · 2/);
+  state.serverID = 'http://example.test:4096';
+  panel.onFocus(props);
+  await respond([flagged]);
+  click('Details');
+  click('Acknowledge');
+  assert.equal(state.writes, writes + 1);
+  for (const address of ['https://example.test/path?key=sample', 'https://user:sample@example.test']) {
+    state.serverID = address;
+    panel.onFocus(props);
+    await respond([flagged]);
+    click('Details');
+    assert.match(text(), /Review actions are unavailable for this server address/);
+    assert.equal(button('Acknowledge'), undefined);
+    assert.equal(drag(flagged.id), undefined);
+    assert.equal(state.writes, writes + 1);
+  }
+  state.serverID = 'local';
+  panel.onFocus({ ...props, directory: '/another-project' });
+  await respond([newIncident, complete, failed]);
+  assert.match(JSON.stringify(panel.render(view, { ...props, directory: '/another-project' })), /Needs attention · 2/);
 });

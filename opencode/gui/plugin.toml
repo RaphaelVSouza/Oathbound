@@ -5,3 +5,6 @@ contract = "1.22"
 entry = "init.js"
 description = "Track Oathbound subagent tasks on a Kanban board."
 capabilities = ["server-rpc"]
+
+[[stores]]
+name = "card-review"

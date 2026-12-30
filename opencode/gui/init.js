@@ -29,44 +29,77 @@ const labels = new Map([
 ]);
 const COMPACT_WIDTH = 700;
 const PROJECT_REFRESH_DELAY = 1;
+const REVIEW_LIMIT = 256;
 const muted = (text) => ui.text(text, { color: 'text-weak', size: 12, wrap: true });
 
-function cardView(child, action, button, compact) {
+function canSaveMarks(server) {
+  // HTTP server keys can contain user info, path tokens, or query parameters.
+  return !server.includes('://') || /^https?:\/\/(?:\[[\da-f:.]+\]|[^/@?#:%\s\\]+)(?::\d+)?$/i.test(server);
+}
+
+function cardState(child, mark) {
+  const failure = actions.get(child.status);
+  const reason = actions.get(child.attention) ?? failure;
+  // An older server can show an incident but cannot identify a new one of the same kind.
+  const incidents = child.attentionRevisions ?? [];
+  const outcome = failure ? JSON.stringify([child.status, child.lastActivityAt ?? null]) : null;
+  const causes = reason && (!child.attention || incidents.length) ? { incidents, outcome } : undefined;
+  const acknowledge = causes ? JSON.stringify(causes) : undefined;
+  const review = child.status === 'succeeded' ? String(child.lastActivityAt ?? 'unknown') : undefined;
+  const saved = mark?.acknowledge;
+  const acknowledged = Boolean(causes && saved && (!outcome || outcome === saved.outcome)
+    && incidents.every((revision) => saved.incidents.includes(revision)));
+  return { reason, pending: Boolean(reason) && !acknowledged, causes, acknowledge, acknowledged, review,
+    reviewed: review !== undefined && review === mark?.review };
+}
+
+function cardView(child, state, open, details, compact, handle) {
   const time = activityTime(child.lastActivityAt);
   const status = labels.get(child.status) ?? 'Unknown status';
+  const action = state.pending ? state.reason : undefined;
   const title = ui.text(child.title ?? child.agent, { weight: 'semibold', wrap: true });
   const parent = child.parentTitle ? [muted(`From: ${child.parentTitle}`)] : [];
+  const marks = [
+    ...(state.acknowledged ? [muted('Acknowledged')] : []),
+    ...(state.reviewed ? [muted('Reviewed')] : []),
+  ];
   const icon = ui.icon(roleIcon(child.agent), { size: 16 });
   const box = { key: child.id, w: 'full', gap: 6, pad: compact ? 6 : 10, radius: 6, fill: 'surface-1' };
+  const select = { onPress: details.onPress, hover: 'surface-2' };
+  const buttons = ui.row({ gap: 6, wrap: true, align: 'center' }, [ui.button(details), open, ...(handle ? [handle] : [])]);
   if (compact) {
     return ui.row({ ...box, wrap: true, align: 'center' }, [
-      icon,
-      ui.col({ w: 144, grow: 1, gap: 2 }, [
-        title, muted(`${child.agent} · ${action?.[0] ?? status}`), ...parent,
+      ui.row({ ...select, w: 168, grow: 1, gap: 6, align: 'center' }, [
+        icon, ui.col({ grow: 1, gap: 2 }, [
+          title, muted(`${child.agent} · ${action?.[0] ?? status}`), ...parent, ...marks,
+        ]),
       ]),
-      button,
+      buttons,
     ]);
   }
   return ui.col(box, [
-    ui.row({ align: 'center', gap: 6 }, [icon, muted(child.agent)]),
-    ...(child.title ? [title] : []),
-    ...parent,
-    muted(status),
-    ...(time ? [muted(`${child.status === 'running' ? 'Started' : 'Last activity'}: ${time}`)] : []),
-    ...(action ? [ui.text(action[0], { weight: 'semibold', wrap: true }), muted(action[1])] : []),
-    ui.row({ justify: 'start' }, [button]),
+    ui.col({ ...select, w: 'full', gap: 6 }, [
+      ui.row({ align: 'center', gap: 6 }, [icon, muted(child.agent)]),
+      ...(child.title ? [title] : []),
+      ...parent,
+      muted(status),
+      ...(time ? [muted(`${child.status === 'running' ? 'Started' : 'Last activity'}: ${time}`)] : []),
+      ...(action ? [ui.text(action[0], { weight: 'semibold', wrap: true }), muted(action[1])] : []),
+      ...marks,
+    ]),
+    buttons,
   ]);
 }
 
-function content({ snapshot, showFinished }, compact, openButton, toggleFinished) {
+function content(cards, showFinished, compact, renderCard, toggleFinished) {
   const attention = [];
   const progress = [];
   const finished = [];
-  for (const child of snapshot.children) {
-    const action = actions.get(child.attention) ?? actions.get(child.status);
-    const card = cardView(child, action, openButton(child.id), compact);
-    if (action) attention.push(card);
-    else if (child.status === 'succeeded') finished.push(card);
+  for (const entry of cards) {
+    const { child, state } = entry;
+    const card = renderCard(entry);
+    if (state.pending) attention.push(card);
+    else if ((state.acknowledged && actions.has(child.status)) || child.status === 'succeeded') finished.push(card);
     else progress.push(card);
   }
 
@@ -92,20 +125,78 @@ module.exports = plugin.defineWindow((ctx) => {
   const Layout = ctx.GetService('Layout');
   const Server = ctx.GetService('Server');
   const Servers = ctx.GetService('Servers');
+  const reviews = ctx.GetService('Store').Value('card-review', []);
   const Tabs = ctx.GetService('Tabs');
   const changed = ctx.CreateSignal();
   let panel;
   let layout;
+  let boardNumber = 0;
 
   const matches = (props, server) => panel && panel.sessionID === props.sessionId
     && panel.directory === props.directory && panel.server === server;
 
   const isActive = (target) => target === panel && target.server === Servers.Current();
+  const currentCard = (target, id) => isActive(target) && target.snapshot?.children.find((child) => child.id === id);
+  const reviewKey = (target, id) => JSON.stringify([target.server, target.directory, id]);
+  reviews.Changed.Connect(() => changed.Fire());
+
+  function changeMark(target, id, field, revision, undo) {
+    const child = currentCard(target, id);
+    if (!child || target.stale || revision === undefined || !canSaveMarks(target.server)) return;
+    const key = reviewKey(target, id);
+    const marks = new Map(reviews.Get());
+    const existing = marks.get(key);
+    const state = cardState(child, existing);
+    if (state[field] !== revision || (field === 'review' && state.pending && !undo)) return;
+    if (undo !== (field === 'acknowledge' ? state.acknowledged : state.reviewed)) return;
+
+    const next = { ...existing };
+    marks.delete(key);
+    if (undo) delete next[field];
+    else next[field] = field === 'acknowledge' ? state.causes : revision;
+    if (Object.keys(next).length) marks.set(key, next);
+    reviews.Set([...marks].slice(-REVIEW_LIMIT));
+    return true;
+  }
+
+  function detailsView(view, target, { child, state }) {
+    const time = activityTime(child.lastActivityAt);
+    const canReview = canSaveMarks(target.server);
+    const markButton = (text, field, undo) => ui.button({
+      text, size: 'small', disabled: target.stale,
+      onPress: view.Handler(() => changeMark(target, child.id, field, state[field], undo)),
+    });
+    return ui.col({ w: 'full', maxH: 240, scrollY: true, pad: 10, gap: 6, radius: 6, fill: 'surface-1' }, [
+      ui.row({ w: 'full', justify: 'between', align: 'center', gap: 6 }, [
+        ui.text('Card details', { weight: 'semibold' }),
+        ui.button({ text: 'Close details', size: 'small', onPress: view.Handler(() => {
+          if (!isActive(target)) return;
+          target.selected = undefined;
+          changed.Fire();
+        }) }),
+      ]),
+      ui.text(child.title ?? child.agent, { weight: 'semibold', wrap: true }),
+      muted(`Subagent: ${child.agent} · ${labels.get(child.status) ?? 'Unknown status'}`),
+      muted(child.parentTitle ? `From: ${child.parentTitle}` : 'Parent title unavailable.'),
+      ...(time ? [muted(`Last activity: ${time}`)] : []),
+      ...(state.reason ? [ui.text(state.reason[0], { weight: 'semibold', wrap: true }), muted(state.reason[1])] : []),
+      ...(state.acknowledged ? [muted('Attention acknowledged.')] : []),
+      ...(state.reviewed ? [muted('This run is reviewed.')] : []),
+      ...(!canReview ? [muted('Review actions are unavailable for this server address.')] : []),
+      ui.row({ gap: 6, wrap: true }, [
+        openButton(view, target, child.id),
+        ...(canReview && state.acknowledge ? [markButton(state.acknowledged ? 'Undo acknowledgement' : 'Acknowledge',
+          'acknowledge', state.acknowledged)] : []),
+        ...(canReview && state.review && (!state.pending || state.reviewed) ? [markButton(state.reviewed ? 'Undo review' : 'Mark reviewed',
+          'review', state.reviewed)] : []),
+      ]),
+    ]);
+  }
 
   function openButton(view, target, sessionId) {
     const text = target.openFailed === sessionId ? 'Could not open. Retry' : 'Open conversation';
     return ui.button({ text, size: 'small', disabled: target.stale, onPress: view.Handler(() => {
-      if (!isActive(target) || target.stale || !target.snapshot?.children.some(({ id }) => id === sessionId)) return;
+      if (target.stale || !currentCard(target, sessionId)) return;
       let tabId;
       try {
         tabId = Tabs.Open({ sessionId, server: target.server });
@@ -115,6 +206,61 @@ module.exports = plugin.defineWindow((ctx) => {
       target.openFailed = tabId ? undefined : sessionId;
       changed.Fire();
     }) });
+  }
+
+  function renderBoard(view, target, compact) {
+    const marks = new Map(reviews.Get());
+    const canDrag = !compact && !target.stale && canSaveMarks(target.server);
+    const cards = target.snapshot.children.map((child) => ({
+      child, state: cardState(child, marks.get(reviewKey(target, child.id))),
+    }));
+    const drags = new Map();
+    const group = `oathbound-review-${target.boardNumber}`;
+    const board = content(cards, target.showFinished, compact, ({ child, state }) => {
+      const field = state.pending ? 'acknowledge' : 'review';
+      const revision = state[field];
+      const draggable = canDrag && revision !== undefined
+        && (field === 'acknowledge' || (target.showFinished && !state.reviewed));
+      let handle;
+      if (draggable) {
+        const data = JSON.stringify([child.id, field, revision]);
+        drags.set(data, { id: child.id, field, revision });
+        handle = ui.dragItem({ key: `drag-${child.id}`, group, data, label: child.title ?? child.agent }, [muted('Drag')]);
+      }
+      return cardView(child, state, openButton(view, target, child.id), {
+        text: 'Details', size: 'small', onPress: view.Handler(() => {
+          if (!currentCard(target, child.id)) return;
+          target.selected = child.id;
+          changed.Fire();
+        }),
+      }, compact, handle);
+    }, view.Handler(() => {
+      if (!isActive(target)) return;
+      target.showFinished = !target.showFinished;
+      changed.Fire();
+    }));
+    const dropTarget = (field, text) => ui.dropZone({
+      group, pad: 8, radius: 6, fill: 'surface-1',
+      onDrop: view.Handler((event) => {
+        const drag = drags.get(event?.data);
+        if (event?.group !== group || drag?.field !== field || layout === 'compact'
+          || (field === 'review' && !target.showFinished)) return;
+        if (changeMark(target, drag.id, field, drag.revision, false)) {
+          target.selected = drag.id;
+          changed.Fire();
+        }
+      }),
+    }, [muted(text)]);
+    const dropTargets = [];
+    const fields = new Set([...drags.values()].map(({ field }) => field));
+    if (fields.has('acknowledge')) dropTargets.push(dropTarget('acknowledge', 'Drop to acknowledge'));
+    if (fields.has('review')) dropTargets.push(dropTarget('review', 'Drop to mark reviewed'));
+    const selected = cards.find(({ child }) => child.id === target.selected);
+    return [
+      ...(selected ? [detailsView(view, target, selected)] : []),
+      ...(dropTargets.length ? [ui.row({ gap: 6, wrap: true }, dropTargets)] : []),
+      ui.col({ key: 'task-board', w: 'full', grow: 1, minH: 96, scrollY: true }, [board]),
+    ];
   }
 
   function refresh(target) {
@@ -136,7 +282,10 @@ module.exports = plugin.defineWindow((ctx) => {
         snapshot = undefined;
       }
       target.stale = !Array.isArray(snapshot?.children);
-      if (!target.stale) target.snapshot = snapshot;
+      if (!target.stale) {
+        target.snapshot = snapshot;
+        if (!snapshot.children.some(({ id }) => id === target.selected)) target.selected = undefined;
+      }
       else if (target.scope === 'session') target.snapshot = undefined;
       target.pending = false;
       if (isActive(target)) {
@@ -167,7 +316,8 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!props.sessionId || !server) return;
     if (!matches(props, server)) {
       const scope = panel?.directory === props.directory && panel?.server === server ? panel.scope : 'session';
-      panel = { sessionID: props.sessionId, directory: props.directory, server, scope, showFinished: false };
+      panel = { sessionID: props.sessionId, directory: props.directory, server, scope, showFinished: false,
+        boardNumber: ++boardNumber };
     }
     refresh(panel);
   }
@@ -175,7 +325,7 @@ module.exports = plugin.defineWindow((ctx) => {
   function changeScope(target, scope) {
     if (!isActive(target) || target.scope === scope) return;
     const { sessionID, directory, server } = target;
-    panel = { sessionID, directory, server, scope, showFinished: false };
+    panel = { sessionID, directory, server, scope, showFinished: false, boardNumber: ++boardNumber };
     refresh(panel);
   }
 
@@ -209,7 +359,7 @@ module.exports = plugin.defineWindow((ctx) => {
       const server = Servers.Current();
       const active = matches(props, server) ? panel : undefined;
       const compact = layout === undefined ? props.width > 0 && props.width < COMPACT_WIDTH : layout === 'compact';
-      return view.Memo('oathbound', `${server}:${props.sessionId}:${props.directory}:${compact}:${changed.Version()}`, () =>
+      return view.Memo('oathbound', `${server}:${props.sessionId}:${props.directory}:${compact}:${changed.Version()}:${reviews.Version()}`, () =>
         ui.col({ w: 'full', h: 'full', pad: 12, gap: 10, scrollY: true }, [
           ui.col({ w: 'full', gap: 6 }, [
             ui.row({ w: 'full', align: 'center', justify: 'between' }, [
@@ -231,11 +381,7 @@ module.exports = plugin.defineWindow((ctx) => {
             ...(active?.snapshot?.limited ? [muted('Project results may be incomplete. Counts cover the displayed tasks.')] : []),
             ...(active?.stale && active.snapshot ? [muted('Could not refresh project activity. Showing last results.')] : []),
           ]),
-          ...(active?.snapshot ? [content(active, compact, (id) => openButton(view, active, id), view.Handler(() => {
-            if (!isActive(active)) return;
-            active.showFinished = !active.showFinished;
-            changed.Fire();
-          }))] : [
+          ...(active?.snapshot ? renderBoard(view, active, compact) : [
             ui.text(active?.pending ? 'Loading task board…' : 'Task board unavailable. Check the plugin and refresh.', { color: 'text-weak' }),
           ]),
         ]));

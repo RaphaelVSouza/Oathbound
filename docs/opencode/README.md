@@ -25,15 +25,21 @@ To build the package without installing it: `node tools/build-plugin.cjs opencod
 
 The OpenCode package includes an experimental Oathbound panel for OpenCode Desktop (Rune). With the app's own server selected, open a session and choose **Oathbound** from its side panel's `+` menu, or enter `/oathbound`.
 
-**This session** tracks Oathbound subagents among the session's 100 most recently updated direct children. **This project** shows work across conversations in the current directory and workspace. It scans up to 300 recent sessions and shows up to 100 tasks, prioritizing those that need attention. When the panel reports a limit, counts cover the displayed tasks. Project cards show the parent conversation title when available.
+**This session** tracks Oathbound subagents among the session's 100 most recently updated direct children. **This project** shows work across conversations in the current directory and workspace. It scans up to 300 recent sessions and shows up to 100 tasks, prioritizing those that need attention. When the panel reports a limit, counts cover the displayed tasks. Cards show the parent conversation title when available.
 
 - **Needs attention:** Refused calls in a running task, handoffs, refused follow-ups, failed tasks, and interrupted tasks. The card shows the reason. The board layout also shows what to check.
-- **In progress:** Running or idle tasks. Running cards show when the current execution started.
-- **Finished:** Successful runs. The count stays visible while the lane is collapsed. Expand it to see cards labeled **Run completed**.
+- **In progress:** Running or idle tasks without pending attention. Running cards show when the current execution started.
+- **Finished:** Successful runs without pending attention, plus acknowledged failed or interrupted runs. The count stays visible while the lane is collapsed. Expand it to see the run outcome and which successful runs you marked **Reviewed**.
 
-**Show compact list** stacks the lanes vertically and keeps the task title, role, status or attention reason, and conversation action on each row. Narrow panels start in this layout. Use **Show board** for the full cards, including execution timestamps when available.
+**Show compact list** stacks the lanes vertically and keeps the task title, role, status or attention reason, parent, marks, and actions on each row. Narrow panels start in this layout. Use **Show board** for the full cards, including execution timestamps when available.
 
-Cards move automatically as sessions change. **Refresh** reloads the board manually. Use **Open conversation** on any card to inspect the subagent's work in Desktop.
+Click a card or its **Details** button to see the subagent, parent conversation, last activity, and attention reason. Use **Open conversation** to inspect the subagent's work in Desktop.
+
+- **Acknowledge** clears the current reason from the attention queue. A new incident or failed run brings the card back. Use **Undo acknowledgement** in the details view to restore the reason.
+- **Mark reviewed** records that you checked a successful run after clearing any pending attention. Use **Undo review** to reverse it. A later run needs its own review.
+- In board view, use a card's **Drag** handle to drop it on **Drop to acknowledge** or **Drop to mark reviewed**. Expand **Finished** first to drag a successful run to **Mark reviewed**. Both layouts support the same actions through the details buttons.
+
+Review marks are local to your Desktop profile and shared between session and project views. Desktop retains the 256 most recently marked cards. HTTP server addresses with credentials, a path, or a query do not support review marks. **Refresh** reloads session activity.
 
 Attention flags come from in-memory incidents and reset when the server plugin reloads. The board works with disk logging disabled and displays session titles and metadata without message bodies or tool results.
 
