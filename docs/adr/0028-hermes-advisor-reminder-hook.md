@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Superseded by ADR-0035
 date: 2026-12-05
 decision-makers: [Raphael Vieira]
 ---

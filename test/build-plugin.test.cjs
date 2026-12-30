@@ -76,53 +76,6 @@ test('rejects unsupported runners, including prototype keys, with the usage erro
   assert.deepEqual(fs.readdirSync(tmp), []);
 });
 
-test('packages Hermes with the shared version and portable skills', t => {
-  const tmp = fixtureDir('plugin-hermes-');
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
-  withNativeBin(t, path.join(tmp, 'missing-bin'));
-  const out = buildPlugin('hermes', path.join(tmp, 'out'));
-  const version = fs.readFileSync(path.join(ROOT, 'VERSION'), 'utf8').trim();
-  const manifest = fs.readFileSync(path.join(out, 'plugin.yaml'), 'utf8');
-  assert.ok(manifest.includes('name: oathbound\n'));
-  assert.ok(manifest.includes(`version: "${version}"\n`));
-  assert.ok(fs.existsSync(path.join(out, '__init__.py')));
-  assert.equal(fs.existsSync(path.join(out, 'advisor.py')), false);
-  assert.doesNotMatch(manifest, /provides_tools/);
-  assert.match(manifest, /provides_hooks: \[transform_tool_result\]\n/);
-  assert.match(manifest, /advisor_nudge:\n {4}type: bool\n {4}default: true\n/);
-  assert.ok(fs.existsSync(path.join(out, 'advisor_nudge.py')));
-  const read = (...parts) => fs.readFileSync(path.join(...parts), 'utf8');
-  assert.equal(read(out, 'skills/oathkeeper/SKILL.md'), read(ROOT, 'skills/oathkeeper/SKILL.md'));
-  assert.equal(read(out, 'skills/advisor/SKILL.md'), read(ROOT, 'hermes/skills/advisor/SKILL.md'));
-  assert.equal(read(out, 'skills/oathkeeper/references/workflow.md'), read(ROOT, 'skills/oathkeeper/references/workflow.md'));
-  for (const runner of ['claude', 'agy', 'codex']) {
-    assert.equal(fs.existsSync(path.join(out, `skills/oathkeeper/SKILL.${runner}.md`)), false);
-  }
-  for (const artifact of ['skills/oathkeeper/agents/openai.yaml', 'hooks', 'native', 'agents']) {
-    assert.equal(fs.existsSync(path.join(out, artifact)), false, artifact);
-  }
-});
-
-test('filters Hermes skills using shared exclusions and explicit includes', t => {
-  const tmp = fixtureDir('plugin-hermes-filter-');
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
-  const out = buildPlugin('hermes', path.join(tmp, 'out'), {
-    excludeSkills: ['grill-me', 'oathkeeper'],
-    includeSkills: ['oathkeeper'],
-  });
-  assert.equal(fs.existsSync(path.join(out, 'skills/grill-me')), false);
-  assert.ok(fs.existsSync(path.join(out, 'skills/oathkeeper/SKILL.md')));
-});
-
-test('rejects an existing Hermes package destination without writing into it', t => {
-  const tmp = fixtureDir('plugin-hermes-exists-');
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(tmp, 'keep.txt'), 'original');
-  assert.throws(() => buildPlugin('hermes', tmp), /EEXIST/);
-  assert.deepEqual(fs.readdirSync(tmp), ['keep.txt']);
-  assert.equal(fs.readFileSync(path.join(tmp, 'keep.txt'), 'utf8'), 'original');
-});
-
 test('claude resolves the native binary before creating the destination', t => {
   const tmp = fixtureDir('plugin-preflight-');
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -483,7 +436,7 @@ test('buildPlugin resolves SKILL.<runner>.md to SKILL.md without leaking overrid
   }
 });
 
-test('copySkillsForRunner isolates runner-exclusive skill directories across agy, claude, codex, and hermes', t => {
+test('copySkillsForRunner isolates runner-exclusive skill directories across agy, claude, and codex', t => {
   const tmp = fixtureDir('exclusive-skills-test-');
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const sourceRoot = path.join(tmp, 'src');
@@ -496,13 +449,11 @@ test('copySkillsForRunner isolates runner-exclusive skill directories across agy
   writeSkill(['agy', 'config', 'skills', 'agy-only'], '# agy\n');
   writeSkill(['claude', 'skills', 'claude-only'], '# claude\n');
   writeSkill(['codex', 'skills', 'codex-only'], '# codex\n');
-  writeSkill(['hermes', 'skills', 'hermes-only'], '# hermes\n');
 
   const expectedByRunner = {
     agy: ['agy-only', 'shared-skill'],
     claude: ['claude-only', 'shared-skill'],
-    codex: ['codex-only', 'shared-skill'],
-    hermes: ['hermes-only', 'shared-skill']
+    codex: ['codex-only', 'shared-skill']
   };
   for (const [runner, expected] of Object.entries(expectedByRunner)) {
     const dest = path.join(tmp, `out-${runner}`);

@@ -11,6 +11,8 @@
   - The hook files `audit-resumo.js` and `redigir.js` are now `audit-summary.js` and `redact.js`.
   - The Antigravity skill `agents-md-builder`, the research docs, and the test and measurement tools are in English.
 - Removes the inactive `skill-suggest.js` hook prototype, its test and its measurement tools. They are kept in the `archive/skill-suggest` branch; ADRs 0001 and 0002 remain as the record of the closed experiment.
+- **Breaking:** removes Hermes Agent support: the `hermes` package, the `advisor` skill and its reminder hook ([ADR-0035](docs/adr/0035-remove-hermes-support.md)). Existing Hermes installations are not touched.
+- Removes two unused files: `claude/RTK.md` and the empty `agy/config/mcp_config.json`.
 
 ## [0.50.0-alpha.106] - 2026-12-29
 

@@ -36,7 +36,6 @@ const RUNNER_EXCLUSIVE_SKILL_DIRS = {
   agy: ['agy', 'config', 'skills'],
   claude: ['claude', 'skills'],
   codex: ['codex', 'skills'],
-  hermes: ['hermes', 'skills'],
 };
 
 function copySkillsForRunner(runner, destDir, sourceRoot = source, options = {}) {
@@ -142,27 +141,6 @@ function writeCodexPackage(ctx, _input, options) {
   write('.agents/plugins/marketplace.json', readJson('codex/marketplace.json'));
 }
 
-function writeHermesPackage(ctx, _input, options) {
-  const { out, version, copy } = ctx;
-  copy('hermes/__init__.py', '__init__.py');
-  copy('hermes/advisor_nudge.py', 'advisor_nudge.py');
-  const manifest = [
-    'name: oathbound',
-    `version: ${JSON.stringify(version)}`,
-    'description: Portable Oathbound skills and an Advisor reminder hook for Hermes Agent.',
-    'provides_hooks: [transform_tool_result]',
-    'config_schema:',
-    '  advisor_nudge:',
-    '    type: bool',
-    '    default: true',
-    'author: Raphael Vieira',
-    'license: MIT',
-    '',
-  ].join('\n');
-  fs.writeFileSync(path.join(out, 'plugin.yaml'), manifest, { flag: 'wx' });
-  copySkillsForRunner('hermes', path.join(out, 'skills'), source, options);
-}
-
 function writeOpencodePackage(ctx, nativeBin, options) {
   const { out, sourceRoot, version, copy, write } = ctx;
   const { convertAgent, describeSkills } = require('./opencode-package.cjs');
@@ -194,13 +172,12 @@ const HOST_PACKAGES = new Map([
   ['claude', { preflight: () => findNativeHookBinary(), write: writeClaudePackage }],
   ['agy', { write: writeAgyPackage }],
   ['codex', { write: writeCodexPackage }],
-  ['hermes', { write: writeHermesPackage }],
   ['opencode', { preflight: () => findNativeHookBinary(), write: writeOpencodePackage }],
 ]);
 
 function buildPlugin(runner, destination, options = {}) {
   if (!HOST_PACKAGES.has(runner) || !destination) {
-    throw new Error('Usage: node tools/build-plugin.cjs <claude|agy|codex|hermes|opencode> <new-directory> [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--home <dir>]');
+    throw new Error('Usage: node tools/build-plugin.cjs <claude|agy|codex|opencode> <new-directory> [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--home <dir>]');
   }
   const out = path.resolve(destination);
   const parent = fs.realpathSync(path.dirname(out));
