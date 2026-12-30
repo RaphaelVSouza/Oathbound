@@ -10,7 +10,7 @@
 // Errors: invalid options exit with 2; missing correlation file exits with 1.
 //
 // Definitions:
-// - Eligible prompt: same filter as skill-suggest/extract.js (>=15 chars, no '/', no '<', no 'Caveman mode').
+// - Eligible prompt: filter (>=15 chars, no '/', no '<', no 'Caveman mode').
 //   Any human prompt in the main chain ends the previous segment, eligible or not.
 // - turns: round trips = tool results returned to the model in the segment + 1.
 // - Subagent cost: sidechain messages linked to the prompt by `promptId` (the human line in the main

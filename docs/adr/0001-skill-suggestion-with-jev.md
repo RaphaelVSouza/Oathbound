@@ -1,6 +1,6 @@
 # ADR 0001 — Per-Prompt Skill Suggestions with Jev
 
-Date: 2026-11-14. Status: **experiment closed**. Acceptance criteria were not met. The prototype remains inactive in `hooks/skill-suggest.js`.
+Date: 2026-11-14. Status: **experiment closed**. Acceptance criteria were not met. The prototype and its measurement tools were removed from `main` and are kept in the `archive/skill-suggest` branch.
 
 Language note: historical measurements used Portuguese prompts and corpora. English translations have not been recalibrated.
 

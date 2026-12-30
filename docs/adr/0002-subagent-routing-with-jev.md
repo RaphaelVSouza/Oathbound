@@ -1,6 +1,6 @@
 # ADR 0002 — Subagent Routing with Jev
 
-Date: 2026-11-14. Status: **experiment closed**. The sample fell below the planned minimum. Agent descriptions remain in use. The `subagent` mode remains inactive.
+Date: 2026-11-14. Status: **experiment closed**. The sample fell below the planned minimum. Agent descriptions remain in use. The `subagent` mode was removed from `main` with the rest of the prototype and is kept in the `archive/skill-suggest` branch.
 
 Language note: historical measurements used Portuguese prompts and corpora. English translations have not been recalibrated.
 

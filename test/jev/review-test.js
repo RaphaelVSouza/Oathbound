@@ -2,7 +2,10 @@
 
 const fs = require('node:fs');
 const { redact } = require('../../claude/hooks/redact.js');
-const { callJev } = require('../../claude/hooks/skill-suggest.js');
+
+const ENDPOINT = 'https://api.typesafe.ai/v1/systemone';
+const MODEL = 'jev-1.14.0'; // pinned version: measurements apply only to this version
+const TIMEOUT_MS = 4000;
 
 const FIELDS = ['criterion', 'previous_assertion', 'diff'];
 const ALERT_THRESHOLD = 0.81;
@@ -32,6 +35,21 @@ function buildState(input) {
     }
     return [field, redact(value)];
   }));
+}
+
+async function callJev(state, questions, key, fetchImpl = fetch) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  try {
+    const r = await fetchImpl(ENDPOINT, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ state, model: MODEL, questions }),
+      signal: ctl.signal,
+    });
+    if (!r.ok) return null;
+    return await r.json();
+  } finally { clearTimeout(timer); }
 }
 
 async function reviewTest(input, { key = process.env.JEV_API_KEY, fetchImpl } = {}) {

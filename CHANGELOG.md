@@ -10,6 +10,7 @@
   - `extract-audit.ts` takes `--start`, `--end`, `--output` and `--timezone`, and writes `events.jsonl` and `metrics.json`.
   - The hook files `audit-resumo.js` and `redigir.js` are now `audit-summary.js` and `redact.js`.
   - The Antigravity skill `agents-md-builder`, the research docs, and the test and measurement tools are in English.
+- Removes the inactive `skill-suggest.js` hook prototype, its test and its measurement tools. They are kept in the `archive/skill-suggest` branch; ADRs 0001 and 0002 remain as the record of the closed experiment.
 
 ## [0.50.0-alpha.106] - 2026-12-29
 
