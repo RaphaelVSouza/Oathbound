@@ -59,6 +59,10 @@ The guard, file access rules, tool limits, monitor and context rules cover only 
 
 ## Models
 
+In OpenCode Desktop, open **Settings > Oathbound** with the app's local server selected. Choose **Auto** to keep existing routing, or choose a model and its reasoning effort for a role. **Model default** uses the selected model's default effort. Save each row to apply it across projects on the local server. **Refresh models** reloads the catalog and saved settings, discarding unsaved selections.
+
+A saved choice applies to new calls through the `subagent` tool and takes precedence over a named route. A model set in OpenCode agent configuration, in the Oathbound `models` option, or explicitly on the call takes precedence over the saved choice. Follow-ups and Code Mode `agent()` calls keep their existing behavior. If a saved model or variant becomes unavailable, select a replacement or return to **Auto**. The Desktop settings page requires a global server plugin installation and a Desktop build with native settings contributions.
+
 Agents inherit the parent session's model. To choose per tier (`sonnet`, `haiku`) or per agent, add an entry with options:
 
 ```jsonc
@@ -70,6 +74,12 @@ Agents inherit the parent session's model. To choose per tier (`sonnet`, `haiku`
 ```
 
 An invalid model reference is reported with `console.error` and ignored; that agent inherits the parent session's model.
+
+## Provider quota
+
+**Settings > Oathbound > Provider quota** shows cached usage, reset times and account balances when the optional `oathbound-quota` server plugin is enabled on the same local OpenCode server. Install and configure the companion separately.
+
+**Reload quota** rereads the cache without requesting a provider refresh. The companion manages its own refresh schedule. The display marks stale and unavailable sources. Quota may describe a different account than the selected model uses and does not affect model settings or Auto routing. See [ADR-0038](../adr/0038-opencode-desktop-provider-quota.md).
 
 ## MCP tools
 

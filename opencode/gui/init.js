@@ -121,12 +121,210 @@ function content(cards, showFinished, compact, renderCard, toggleFinished) {
     : ui.row({ w: 'full', align: 'start', gap: 12, wrap: true }, lanes);
 }
 
+const quotaStatuses = new Map([
+  ['loading', 'Loading'], ['ok', 'Current'], ['stale', 'Stale'], ['unavailable', 'Unavailable'],
+]);
+
+function quotaLabel(value) {
+  if (typeof value !== 'string') return '';
+  return value.slice(0, 120).replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').trim();
+}
+
+function quotaSource(source) {
+  const label = quotaLabel(source?.label);
+  const status = quotaStatuses.get(source?.status);
+  if (!label || !status || !Array.isArray(source.windows)) throw new Error();
+  const lines = [];
+  if (source.status !== 'ok' && source.status !== 'stale') return { label, status, lines };
+
+  for (const window of source.windows) {
+    const name = quotaLabel(window?.name);
+    const used = window?.usedPercent;
+    if (!name || !Number.isFinite(used) || used < 0 || used > 100) throw new Error();
+    const reset = activityTime(window.resetsAt);
+    if (window.resetsAt !== null && !reset) throw new Error();
+    lines.push(`${name}: ${used}% used${window.limited === true ? ' · Limit reached' : ''}${reset ? ` · Resets ${reset}` : ''}`);
+  }
+  if (source.balances !== undefined) {
+    if (!Array.isArray(source.balances)) throw new Error();
+    for (const balance of source.balances) {
+      const { currency, total } = balance ?? {};
+      if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)
+        || typeof total !== 'string' || total.length > 64 || !/^-?\d+(?:\.\d+)?$/.test(total)) throw new Error();
+      lines.push(`Balance: ${total} ${currency}`);
+    }
+  }
+  if (source.available === false) lines.push('Balance does not cover API calls.');
+  if (source.refreshing === true) lines.push('Companion is updating this source.');
+  if (!lines.length) lines.push('No usage or balance reported.');
+  return { label, status, lines };
+}
+
+function createQuotaSection(Server, Servers, changed) {
+  let sources;
+  let pending = false;
+  let error;
+
+  function reload() {
+    if (pending || Servers.Current() !== 'local') return;
+    pending = true;
+    error = undefined;
+    task.spawn(async () => {
+      try {
+        const res = await Server.RpcAsync('quota', 'get', {}, { server: 'local', timeout: 10 });
+        if (!res.ok) throw new Error();
+        try {
+          const result = res.json?.output?.sources;
+          if (!Array.isArray(result)) throw new Error();
+          sources = result.map(quotaSource);
+        } catch {
+          sources = undefined;
+          error = 'Quota returned an invalid snapshot. Check the companion version and reload.';
+        }
+      } catch {
+        sources = undefined;
+        error = 'Quota is unavailable. Enable the optional oathbound-quota plugin on the local server and reload.';
+      } finally {
+        pending = false;
+        changed.Fire();
+      }
+    });
+    changed.Fire();
+  }
+
+  return {
+    load() {
+      if (!sources && !pending && !error) reload();
+    },
+    render() {
+      return ui.col({ key: 'provider-quota', w: 'full', gap: 6 }, [
+        ui.text('Provider quota', { weight: 'semibold' }),
+        muted('Cached data from oathbound-quota may describe a different account than the model uses. Quota does not affect routing.'),
+        ui.button({ text: 'Reload quota', size: 'small', disabled: pending, onPress: reload }),
+        ...(pending ? [muted('Loading quota…')] : []),
+        ...(error ? [muted(error)] : []),
+        ...(sources?.length === 0 ? [muted('No quota sources reported.')] : []),
+        ...(sources ?? []).map(({ label, status, lines }) =>
+          ui.col({ w: 'full', pad: 10, gap: 6, radius: 6, fill: 'surface-1' }, [
+            ui.text(`${label} · ${status}`, { weight: 'semibold', wrap: true }),
+            ...lines.map(muted),
+          ])),
+      ]);
+    },
+  };
+}
+
+function addModelSettings(ctx, Server, Servers) {
+  if (typeof ctx.AddSettingsPage !== 'function') return;
+  const changed = ctx.CreateSignal();
+  const quota = createQuotaSection(Server, Servers, changed);
+  const drafts = new Map();
+  let settings;
+  let catalog;
+  let pending = false;
+  let error;
+
+  function request(method, input, receive, failure) {
+    if (pending || Servers.Current() !== 'local') return;
+    pending = true;
+    error = undefined;
+    task.spawn(async () => {
+      try {
+        const res = await Server.RpcAsync('oathbound-model-settings', method, input, { server: 'local', timeout: 10 });
+        if (!res.ok || !res.json?.output) throw new Error();
+        receive(res.json.output);
+      } catch {
+        error = failure;
+      }
+      pending = false;
+      changed.Fire();
+    });
+    changed.Fire();
+  }
+
+  function refresh() {
+    request('list', {}, (result) => {
+      settings = result.settings;
+      catalog = new Map(result.catalog.map((model) => [model.id, model]));
+      drafts.clear();
+    }, 'Could not load settings. Check that Oathbound is installed on the local server and refresh.');
+  }
+
+  function row({ agent, model, invalid }, options) {
+    const draft = drafts.has(agent) ? drafts.get(agent) : model;
+    const [id = '', variant = ''] = (draft ?? '').split('#');
+    const selected = catalog.get(id);
+    const valid = !id || selected && (!variant || selected.variants.includes(variant));
+    const canSave = valid && (invalid || draft !== model);
+    function change(value) {
+      if (pending || Servers.Current() !== 'local') return;
+      drafts.set(agent, value);
+      changed.Fire();
+    }
+    return ui.col({ key: agent, w: 'full', pad: 10, gap: 6, radius: 6, fill: 'surface-1' }, [
+      ui.text(agent, { weight: 'semibold' }),
+      ui.select({
+        value: id, options: id && !selected ? [...options, { value: id, label: `${id} (unavailable)` }] : options,
+        disabled: pending, onChange: ({ value }) => change(value || null),
+      }),
+      ...(id && selected ? [
+        muted('Reasoning effort'),
+        ui.select({
+          value: variant, disabled: pending, options: [
+            { value: '', label: 'Model default' },
+            ...selected.variants.map((value) => ({ value, label: value })),
+            ...(valid ? [] : [{ value: variant, label: `${variant} (unavailable)` }]),
+          ], onChange: ({ value }) => change(value ? `${id}#${value}` : id),
+        }),
+      ] : []),
+      ...(invalid ? [muted('Saved preference is invalid. Choose a model or save Auto to clear it.')] : []),
+      ...(!valid ? [muted('Choose an available model or effort, or return to Auto.')] : []),
+      ui.button({
+        text: 'Save', size: 'small', disabled: pending || !canSave,
+        onPress: () => {
+          if (!canSave) return;
+          request('save', { agent, model: draft }, (saved) => {
+            settings = settings.map((entry) => entry.agent === saved.agent ? saved : entry);
+            drafts.delete(agent);
+          }, 'Could not save. Refresh to check the available models and try again.');
+        },
+      }),
+    ]);
+  }
+
+  ctx.AddSettingsPage({
+    id: 'models',
+    title: 'Oathbound',
+    icon: logo,
+    render(view) {
+      const local = Servers.Current() === 'local';
+      if (!local) return muted('Select the app’s local OpenCode server to configure Oathbound.');
+      if (!settings && !pending && !error) refresh();
+      quota.load();
+      return view.Memo('oathbound-model-settings', changed.Version(), () => {
+        const options = [{ value: '', label: 'Auto' }, ...Array.from(catalog?.values() ?? [], ({ id, name }) => ({
+          value: id, label: `${name} (${id})`,
+        }))];
+        return ui.col({ w: 'full', gap: 10 }, [
+          muted('Applies to new subagent calls across projects on this local server. Auto keeps existing routing. Models set in configuration and explicit model requests take precedence.'),
+          ui.button({ text: 'Refresh models', disabled: pending, onPress: refresh }),
+          ...(pending ? [muted('Updating settings…')] : []),
+          ...(error ? [muted(error)] : []),
+          ...(settings ?? []).map((entry) => row(entry, options)),
+          quota.render(),
+        ]);
+      });
+    },
+  });
+}
+
 module.exports = plugin.defineWindow((ctx) => {
   const Layout = ctx.GetService('Layout');
   const Server = ctx.GetService('Server');
   const Servers = ctx.GetService('Servers');
   const reviews = ctx.GetService('Store').Value('card-review', []);
   const Tabs = ctx.GetService('Tabs');
+  addModelSettings(ctx, Server, Servers);
   const changed = ctx.CreateSignal();
   let panel;
   let layout;

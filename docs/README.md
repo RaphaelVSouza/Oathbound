@@ -45,6 +45,8 @@ Package policies and architecture:
 - [ADR-0034 - Rename the remaining Portuguese names to English without aliases (Accepted)](adr/0034-english-names-without-aliases.md)
 - [ADR-0035 - Remove Hermes Agent support (Accepted)](adr/0035-remove-hermes-support.md)
 - [ADR-0036 - Ship an Oathbound triage panel in the OpenCode plugin (Proposed)](adr/0036-opencode-desktop-panel.md)
+- [ADR-0037 - Store Desktop agent model preferences on the local OpenCode server (Proposed)](adr/0037-opencode-agent-model-settings.md)
+- [ADR-0038 - Read provider quota from an optional OpenCode companion (Proposed)](adr/0038-opencode-desktop-provider-quota.md)
 
 ## Research
 

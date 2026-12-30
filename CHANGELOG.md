@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Shows cached usage, reset times and account balances from the optional `oathbound-quota` plugin in OpenCode Desktop ([usage](docs/opencode/README.md#provider-quota)).
+- Adds **Settings > Oathbound** in OpenCode Desktop to set a model and reasoning effort per subagent or keep automatic routing ([usage](docs/opencode/README.md#models)).
 - Adds an Oathbound Kanban board for OpenCode Desktop, with session and project triage, a compact list, and one-click access to subagent conversations. Open card details, acknowledge attention or mark successful runs reviewed with buttons or drag-and-drop, and undo either action ([usage](docs/opencode/README.md#desktop-panel)).
 - In OpenCode, each Oathbound role's prompt now describes only the tools that role has and names what is unavailable, and a refused tool call lists the role's tools.
 - Fixes prompts that did not match their host: `Grep -n` in OpenCode roles, and page-opening instructions in the Antigravity `scholar`, which can only search. Tests now check that prompts name only tools the role has.

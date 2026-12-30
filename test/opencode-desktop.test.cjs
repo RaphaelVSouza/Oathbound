@@ -260,6 +260,7 @@ function desktopHarness() {
   const requests = [];
   const commands = [];
   const panels = [];
+  const settingsPages = [];
   const listeners = new Map();
   const toggled = [];
   const opened = [];
@@ -288,14 +289,16 @@ function desktopHarness() {
       return state.tabId;
     } },
   };
-  const ui = { text: widget, button: widget, row: widget, col: widget, icon: widget, dragItem: widget, dropZone: widget };
+  const ui = { text: widget, button: widget, row: widget, col: widget, icon: widget, dragItem: widget, dropZone: widget, select: widget };
   const setup = {
     GetService: (name) => services[name],
     CreateSignal: () => ({ Fire() {}, Version: () => 0 }),
     AddPanel: (panel) => panels.push(panel),
+    AddSettingsPage: (page) => settingsPages.push(page),
     AddCommand: (command) => commands.push(command),
   };
-  const mount = () => {
+  const mount = ({ nativeSettings = true } = {}) => {
+    if (!nativeSettings) delete setup.AddSettingsPage;
     vm.runInNewContext(fs.readFileSync(require.resolve('../opencode/gui/init.js'), 'utf8'), {
       module: {}, require: (id) => id === '@opencode/ui' ? ui : { defineWindow: (run) => run(setup) },
       task: { spawn: (run) => run(), delay: (_seconds, run) => delayed.push(run) },
@@ -306,9 +309,158 @@ function desktopHarness() {
     requests.at(-1).resolve({ ok: true, json: { output: { children } } });
     await settle();
   };
-  return { mount, requests, commands, listeners, toggled, opened, delayed, state, respond,
+  return { mount, requests, commands, settingsPages, listeners, toggled, opened, delayed, state, respond,
     connect: (connected) => onConnected(connected) };
 }
+
+test('Desktop Settings saves a model variant and can return the agent to Auto', async () => {
+  const { mount, requests, settingsPages, state } = desktopHarness();
+  mount();
+  const [page] = settingsPages;
+  assert.equal(page.title, 'Oathbound');
+  state.serverID = 'remote';
+  page.render(view);
+  assert.equal(requests.length, 0);
+  state.serverID = 'local';
+  page.render(view);
+  assert.equal(requests[0].args[1], 'list');
+  assert.equal(requests[0].args[3].server, 'local');
+  requests[1].resolve({ ok: false });
+  const agent = 'oathbound-scout';
+  const resolve = async (output, request = requests.at(-1)) => {
+    request.resolve({ ok: true, json: { output } });
+    await settle();
+  };
+  await resolve({
+    settings: [{ agent, model: null }],
+    catalog: [{ id: 'mock/current', name: 'Current', variants: ['high'] }],
+  }, requests[0]);
+  assert.match(JSON.stringify(page.render(view)), /Enable the optional oathbound-quota plugin/);
+  const selects = () => findNodes(page.render(view), ({ options }) => Array.isArray(options));
+  const save = () => findButtons(page.render(view), 'Save')[0];
+  assert.equal(selects()[0].options[0].label, 'Auto');
+  assert.equal(save().disabled, true);
+  selects()[0].onChange({ value: 'mock/current' });
+  assert.deepEqual(Array.from(selects()[1].options, ({ label }) => label), ['Model default', 'high']);
+  selects()[1].onChange({ value: 'high' });
+  findButtons(page.render(view), 'Reload quota')[0].onPress();
+  const quotaReload = requests.at(-1);
+  assert.equal(quotaReload.args[0], 'quota');
+  assert.equal(save().disabled, false);
+  save().onPress();
+  assert.equal(requests.at(-1).args[2].model, 'mock/current#high');
+  quotaReload.resolve({ ok: false });
+  await settle();
+  assert.equal(selects()[1].value, 'high');
+  assert.match(JSON.stringify(page.render(view)), /Enable the optional oathbound-quota plugin/);
+  requests.at(-1).resolve({ ok: false });
+  await settle();
+  assert.equal(save().disabled, false);
+  save().onPress();
+  await resolve({ agent, model: 'mock/current#high' });
+  assert.equal(save().disabled, true);
+  selects()[0].onChange({ value: '' });
+  const localSave = save();
+  const requestCount = requests.length;
+  state.serverID = 'remote';
+  localSave.onPress();
+  assert.equal(requests.length, requestCount);
+  state.serverID = 'local';
+  save().onPress();
+  assert.equal(requests.at(-1).args[2].model, null);
+  await resolve({ agent, model: null });
+  assert.equal(selects()[0].value, '');
+
+  findButtons(page.render(view), 'Refresh models')[0].onPress();
+  await resolve({ settings: [{ agent, model: null, invalid: true }], catalog: [] });
+  assert.equal(save().disabled, false);
+  save().onPress();
+  assert.equal(requests.at(-1).args[2].model, null);
+  await resolve({ agent, model: null });
+  assert.equal(save().disabled, true);
+});
+
+test('Desktop flags an unavailable saved variant and the panel still mounts on older hosts', async () => {
+  const oldHost = desktopHarness();
+  assert.equal(oldHost.mount({ nativeSettings: false }).id, 'main');
+  assert.equal(oldHost.settingsPages.length, 0);
+
+  const { mount, requests, settingsPages } = desktopHarness();
+  mount();
+  const [page] = settingsPages;
+  page.render(view);
+  requests[1].resolve({ ok: false });
+  requests[0].resolve({ ok: true, json: { output: {
+    settings: [{ agent: 'oathbound-scout', model: 'mock/current#gone' }],
+    catalog: [{ id: 'mock/current', name: 'Current', variants: ['high'] }],
+  } } });
+  await settle();
+  const tree = page.render(view);
+  assert.equal(findButtons(tree, 'Save')[0].disabled, true);
+  const [, efforts] = findNodes(tree, ({ options }) => Array.isArray(options));
+  assert.equal(efforts.options.at(-1).label, 'gone (unavailable)');
+  efforts.onChange({ value: '' });
+  assert.equal(findButtons(page.render(view), 'Save')[0].disabled, false);
+});
+
+test('Desktop reads local provider quota without requesting a provider refresh', async () => {
+  const { mount, requests, settingsPages, state, delayed } = desktopHarness();
+  mount();
+  const [page] = settingsPages;
+  const text = () => JSON.stringify(page.render(view));
+  const reload = () => findButtons(page.render(view), 'Reload quota')[0];
+  assert.match(text(), /Provider quota.*Loading quota/);
+  assert.equal(reload().disabled, true);
+  reload().onPress();
+  assert.equal(requests.length, 2);
+  const request = JSON.stringify(['quota', 'get', {}, { server: 'local', timeout: 10 }]);
+  assert.equal(JSON.stringify(requests[1].args), request);
+  requests[0].resolve({ ok: true, json: { output: { settings: [], catalog: [] } } });
+  const respond = async (sources) => {
+    requests.at(-1).resolve({ ok: true, json: { output: { sources } } });
+    await settle();
+  };
+  await respond([
+    { id: 'claude', label: 'Claude Work', status: 'stale', error: 'Private provider error',
+      windows: [{ name: 'Weekly', usedPercent: 100, limited: true, resetsAt: Date.UTC(2026, 11, 30, 13, 45) }] },
+    { id: 'codex', label: 'Codex\u202e', status: 'ok', windows: [{ name: '5h', usedPercent: 0, resetsAt: null }] },
+    { id: 'deepseek', label: 'DeepSeek', status: 'ok', windows: [], available: false,
+      balances: [{ currency: 'USD', total: '-1.5000', granted: '0', toppedUp: '-1.5000' }] },
+    { id: 'go', label: 'OpenCode Go', status: 'loading', windows: [] },
+    { id: 'gemini', label: 'Gemini', status: 'unavailable', windows: [] },
+  ]);
+  assert.match(text(), /Claude Work · Stale.*Weekly: 100% used · Limit reached · Resets 2026-12-30 13:45:00 UTC/);
+  assert.match(text(), /Codex · Current.*5h: 0% used/);
+  assert.match(text(), /Balance: -1\.5000 USD.*Balance does not cover API calls/);
+  assert.match(text(), /OpenCode Go · Loading.*Gemini · Unavailable/);
+  assert.doesNotMatch(text(), /Private provider error/);
+  assert.equal(requests.length, 2);
+  assert.equal(delayed.length, 0);
+
+  const localReload = reload();
+  state.serverID = 'remote';
+  assert.doesNotMatch(text(), /Provider quota|Claude Work/);
+  localReload.onPress();
+  assert.equal(requests.length, 2);
+  state.serverID = 'local';
+  reload().onPress();
+  assert.equal(JSON.stringify(requests[2].args), request);
+  for (const malformed of [
+    { windows: [null] },
+    { windows: [{ name: 'Weekly', usedPercent: 10, resetsAt: '2026-12-30' }] },
+    { windows: [{ name: 'Weekly', usedPercent: 101, resetsAt: null }] },
+    { balances: [{ currency: 'USD', total: 'unreadable' }] },
+  ]) {
+    await respond([{ label: 'Invalid provider', status: 'ok', windows: [], error: 'Private payload', ...malformed }]);
+    const requestCount = requests.length;
+    assert.match(text(), /Quota returned an invalid snapshot/);
+    assert.doesNotMatch(text(), /Claude Work|Invalid provider|Private payload/);
+    assert.equal(requests.length, requestCount);
+    reload().onPress();
+  }
+  await respond([]);
+  assert.match(text(), /No quota sources reported/);
+});
 
 test('Desktop explains attention, toggles finished tasks, and opens only current child conversations', async () => {
   const { mount, requests, commands, listeners, toggled, opened, delayed, state, respond, connect } = desktopHarness();

@@ -380,6 +380,20 @@ export default {
       }
     }
 
+    if (ctx.storage && typeof ctx.model?.list === 'function') {
+      try {
+        const { createModelSettings } = await import('./model-settings.js');
+        const settings = createModelSettings(ctx, loadedAgents.map(([id]) => id));
+        if (settings) await ctx.tool.hook('execute.before', settings.before);
+        if (settings && typeof ctx.rpc?.register === 'function') {
+          const registration = await settings.register();
+          disposers.push(() => registration.dispose());
+        }
+      } catch {
+        console.error('Oathbound: model settings could not be set up.');
+      }
+    }
+
     // A failure only leaves the deny rules as they are; the guard and the tool filter do not depend on them.
     try {
       const { follow } = await import('./events.js');

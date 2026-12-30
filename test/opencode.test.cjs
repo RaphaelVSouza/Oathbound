@@ -408,7 +408,7 @@ test('an update OpenCode does not apply is warned about once and never throws', 
   }
 });
 
-const MODULES = ['index.js', 'guard.js', 'shared.js', 'tool-access.js', 'events.js', 'secrets.js', 'page.js', 'html.js', 'view.js'];
+const MODULES = ['index.js', 'guard.js', 'shared.js', 'tool-access.js', 'events.js', 'secrets.js', 'page.js', 'html.js', 'view.js', 'model-settings.js'];
 // The default export reads the files the build places beside it, so stage a minimal copy of them.
 async function setupPlugin(t, options, { tools = new Map([['subagent', subagentTool()]]), toolDomain = {}, sessionDomain = {}, policy = {}, prepare = () => {}, context = {} } = {}) {
   const dir = tmp(t);
@@ -496,6 +496,99 @@ test('setup with routes registers routing after the guard, which still runs firs
   assert.deepEqual(errors, []);
   const guard = runBefore(seen.hooks);
   await assert.rejects(guard({ tool: 'subagent', agent: 'oathbound-x', input: { route: 'fast' } }), /not available/);
+});
+
+test('saved preferences beat routes for new calls only, respect native pins, and reset to Auto', async (t) => {
+  const agent = 'oathbound-x';
+  const storage = new Map();
+  let methods;
+  let preset;
+  let available = true;
+  const context = {
+    storage: {
+      get: async (key) => storage.get(key),
+      set: async (key, value) => storage.set(key, value),
+      remove: async (key) => storage.delete(key),
+    },
+    model: { list: async (input) => {
+      assert.deepEqual(input, { types: ['chat'] });
+      return { data: available ? [{ providerID: 'mock', id: 'manual', name: 'Manual', variants: [{ id: 'high' }] }] : [] };
+    } },
+    agent: {
+      transform: async (callback) => callback({ get: () => undefined, update: () => {} }),
+      get: async (input) => {
+        assert.deepEqual(input, { agentID: agent });
+        return { data: preset };
+      },
+    },
+    rpc: { register: async (contract, handlers) => {
+      assert.equal(contract.id, 'oathbound-model-settings');
+      methods = handlers;
+      return { dispose() {} };
+    } },
+  };
+  const { seen } = await setupPlugin(t, { routes: ROUTES }, { context });
+  const call = { error: (code) => code };
+  const save = (model) => methods.save({ agent, model }, call);
+  const before = runBefore(seen.hooks);
+  const run = async (input) => {
+    const event = callEvent({ agent, ...input });
+    await before(event);
+    return event.input;
+  };
+  assert.deepEqual((await methods.list({}, call)).settings, [{ agent, model: null, invalid: false }]);
+  assert.equal((await run({ route: 'fast' })).model, 'mock/route-a');
+  assert.deepEqual(await save('mock/manual#high'), { agent, model: 'mock/manual#high' });
+  assert.equal(await save('mock/manual#high#extra'), 'invalidModel');
+  assert.deepEqual(await run({ route: 'fast' }), { agent, model: 'mock/manual#high' });
+  assert.equal((await run({ model: 'mock/explicit' })).model, 'mock/explicit');
+  assert.equal((await run({ sessionID: 'ses_1' })).model, undefined);
+  assert.equal((await run({ agent: 'general', route: 'fast' })).model, 'mock/route-a');
+  preset = { model: { providerID: 'mock', id: 'native' } };
+  assert.deepEqual(await run({ route: 'fast' }), { agent });
+  preset = undefined;
+  available = false;
+  await assert.rejects(run({ route: 'fast' }), /saved model or reasoning effort.*unavailable/);
+  available = true;
+  const otherLocation = await setupPlugin(t, {}, { context });
+  const newEvent = callEvent({ agent });
+  await runBefore(otherLocation.seen.hooks)(newEvent);
+  assert.deepEqual(newEvent.input, { agent, model: 'mock/manual#high' });
+  assert.deepEqual(await save(null), { agent, model: null });
+  assert.equal((await run({ route: 'fast' })).model, 'mock/route-a');
+});
+
+test('saving settings for different agents is independent and failed writes preserve the earlier choice', async () => {
+  const { createModelSettings } = await load('model-settings.js');
+  const store = new Map();
+  let writable = true;
+  const context = {
+    rpc: { register: async (_, handlers) => handlers },
+    model: { list: async () => ({ data: [{ providerID: 'mock', id: 'a', name: 'A', variants: [{ id: 'low' }] }] }) },
+    storage: {
+      get: async (key) => store.get(key),
+      set: async (key, value) => {
+        if (!writable) throw new Error('write failed');
+        store.set(key, value);
+      },
+      remove: async (key) => store.delete(key),
+    },
+  };
+  const methods = await createModelSettings(context, ['scout', 'smith']).register();
+  const call = { error: (code) => code };
+  const choices = [{ agent: 'scout', model: 'mock/a#low' }, { agent: 'smith', model: 'mock/a' }];
+  assert.deepEqual(await Promise.all(choices.map((choice) => methods.save(choice, call))), choices);
+  writable = false;
+  assert.equal(await methods.save({ agent: 'scout', model: 'mock/a' }, call), 'unavailable');
+  assert.equal(await methods.save({ agent: 'other', model: 'mock/a' }, call), 'unavailable');
+  assert.deepEqual((await methods.list({}, call)).settings, choices.map((choice) => ({ ...choice, invalid: false })));
+  store.set('agent-model/v1/scout', { damaged: true });
+  assert.deepEqual((await methods.list({}, call)).settings, [
+    { agent: 'scout', model: null, invalid: true },
+    { ...choices[1], invalid: false },
+  ]);
+  await methods.save({ agent: 'scout', model: null }, call);
+  assert.deepEqual((await methods.list({}, call)).settings[0], { agent: 'scout', model: null, invalid: false });
 });
 
 test('setup warns when the subagent tool is missing', async (t) => {
