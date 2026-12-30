@@ -1,4 +1,5 @@
 import { positive, readSection } from './agent-log.js';
+import { follow } from './events.js';
 
 const DEFAULTS = { repeats: 3, callSeconds: 600, idleSeconds: 300, jobSeconds: 3600, checkSeconds: 30 };
 const CHECKS = {
@@ -49,7 +50,7 @@ const ours = (agent) => agent?.startsWith('oathbound-') === true;
  * `options.repeats` identical outcomes in a row (elapsed and clock times ignored). A stall alerts the parent session once per incident and stops
  * nothing. So does a call repeated after the monitor refused it, or refused by other hooks more than
  * `options.repeats` times (read from server events, since `before` never sees a call an earlier hook refused).
- * Background commands over the limit are reported together, at most a few times per session. `listen` subscribes to server events and returns the function that stops the subscription and the timer.
+ * Background commands over the limit are reported together, at most a few times per session. `listen` follows server events, subscribing again after a gap (which drops all session state), and returns the function that stops the subscription and the timer.
  * No other method throws.
  */
 export function createMonitor({ ctx, options, log = () => {}, now = Date.now, timers = globalThis, warn = console.error }) {
@@ -236,6 +237,17 @@ export function createMonitor({ ctx, options, log = () => {}, now = Date.now, ti
     }
   }
 
+  // Events were missed, so no state can be trusted; `before` and start events build it again.
+  function forget() {
+    try {
+      // Background jobs go too: a missed `shell.exited` would raise a false alert, which is worse than a missed one.
+      sessions.clear();
+      arm();
+    } catch (error) {
+      report('dropping stale state', error);
+    }
+  }
+
   return {
     handle,
     check,
@@ -285,13 +297,13 @@ export function createMonitor({ ctx, options, log = () => {}, now = Date.now, ti
     listen() {
       arm();
       const controller = new AbortController();
-      (async () => {
-        try {
-          for await (const event of ctx.event.subscribe({ signal: controller.signal })) handle(event);
-        } catch (error) {
-          if (!controller.signal.aborted) report('following events', error);
-        }
-      })();
+      follow(ctx, {
+        signal: controller.signal,
+        handle,
+        onGap: forget,
+        report: (error) => report('following events', error),
+        timers,
+      }).catch((error) => report('following events', error));
       return () => {
         controller.abort();
         if (timer) timers.clearInterval(timer);

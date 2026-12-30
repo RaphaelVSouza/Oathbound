@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { DIR, T0, added, host, load, needsBinary, pluginSetup, settle, tmp } = require('./opencode-host.cjs');
+const { DIR, T0, added, eventStreams, host, load, needsBinary, pluginSetup, settle, tmp } = require('./opencode-host.cjs');
 
 const call = (id, extra = {}) => ({ sessionID: 'child', agent: 'oathbound-smith', messageID: 'm', id, tool: 'shell', input: { command: 'x' }, codemode: false, ...extra });
 const done = (event, content = 'same', metadata) => ({ ...event, status: 'completed', result: { content, metadata } });
@@ -322,4 +322,58 @@ test('monitor masks a large output in linear time', async (t) => {
   big.forEach((text, i) => m.run(call(String(i)), text));
   // A quadratic pattern takes minutes on this input; the wide margin keeps a busy machine from failing the test.
   assert.ok(performance.now() - from < 30_000);
+});
+
+// Breaks the event stream and lets the monitor subscribe again.
+async function gap(m, streams) {
+  streams.at(-1).fail();
+  await settle();
+  m.elapse();
+  await settle();
+}
+
+test('monitor keeps following events after a failure and reports nothing after stopping', async (t) => {
+  const m = await monitor(t);
+  const streams = eventStreams(m.ctx);
+  const { createMonitor } = await load('monitor.js');
+  const warnings = [];
+  const dog = createMonitor({ ctx: m.ctx, now: m.now, timers: m.timers, warn: (text) => warnings.push(text), options: { repeats: 3, callSeconds: 600, idleSeconds: 300, jobSeconds: 3600, checkSeconds: 30 } });
+  const stop = dog.listen();
+  await gap(m, streams);
+  assert.equal(streams.length, 2);
+  streams[1].push({ type: 'session.execution.started', data: { sessionID: 'child' } });
+  await settle();
+  assert.equal(m.intervals.size, 1);
+  stop();
+  await settle();
+  assert.equal(streams[1].signal.aborted, true);
+  assert.equal(m.timeouts.size, 0);
+  assert.deepEqual(warnings, ['Oathbound monitor: following events failed (stream broke).']);
+});
+
+test('after a gap the monitor raises no alert or refusal from earlier state, and watches again', async (t) => {
+  const m = await monitor(t);
+  const streams = eventStreams(m.ctx);
+  const stop = m.dog.listen();
+  await m.start();
+  for (const id of ['1', '2', '3']) m.run(call(id));
+  const event = call('4', { input: { command: 'bg' } });
+  m.dog.before(event);
+  m.dog.after(done(event, 'bg', { status: 'running', shellID: 'sh1' }));
+  for (const id of ['5', '6', '7']) m.run(call(id));
+  m.dog.before(call('8', { input: { command: 'hung' } }));
+  await gap(m, streams);
+  assert.equal(m.intervals.size, 0);
+  await m.advance(10_000);
+  assert.equal(m.sent.length, 0);
+  assert.doesNotThrow(() => m.dog.before(call('9')));
+  await settle();
+  assert.equal(m.intervals.size, 1);
+  await m.advance(601);
+  assert.deepEqual(reasons(m), ['call']);
+  await gap(m, streams);
+  await m.start();
+  await m.advance(301);
+  assert.deepEqual(reasons(m), ['call', 'idle']);
+  stop();
 });

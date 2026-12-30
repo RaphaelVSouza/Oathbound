@@ -13,6 +13,14 @@ const { convertAgent } = require('../tools/opencode-package.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const load = (file) => import(pathToFileURL(path.join(ROOT, 'opencode', file)).href);
+// Index and what it needs whatever else is missing.
+const CORE = ['index.js', 'guard.js', 'shared.js', 'tool-access.js', 'events.js'];
+const ROLES = {
+  'oathbound-scholar': { confined: true, tools: ['read', 'grep', 'glob'] },
+  'oathbound-breaker': { confined: true, tools: ['read', 'grep', 'glob'] },
+  'oathbound-smith': { tools: ['read', 'grep', 'glob', 'shell'] },
+  'oathbound-assayer': { tools: ['read', 'grep', 'glob', 'shell'] },
+};
 const PUBLIC = '93.184.216.34';
 const CONTEXT = { agent: 'oathbound-scholar', sessionID: 's', messageID: 'm', id: 'c' };
 
@@ -431,7 +439,7 @@ test('env files are recognised in any spelling, and through links', async (t) =>
 test('scholar cannot read or grep env files, and grep never reveals that one matched', async (t) => {
   const { createSecretGuard } = await load('secrets.js');
   const dir = tmp(t);
-  const guard = createSecretGuard({ directory: dir });
+  const guard = createSecretGuard({ agents: ROLES, directory: dir });
   const event = (tool, input, agent = 'oathbound-scholar') => ({ tool, input, agent, sessionID: 's', messageID: 'm', id: 'c' });
   for (const [tool, input] of [['read', { path: '.env' }], ['grep', { pattern: 'K', path: 'sub/.env.local' }]]) {
     assert.throws(() => guard.before(event(tool, input)), /can hold secrets.*Do not retry/);
@@ -523,7 +531,7 @@ test('a page tool that fails to load or to register costs nothing else', async (
   for (const [name, pageFiles, reason] of cases) {
     await t.test(name, async (t) => {
       const dir = tmp(t);
-      for (const file of ['index.js', 'guard.js', 'secrets.js', ...pageFiles]) fs.copyFileSync(path.join(ROOT, 'opencode', file), path.join(dir, file));
+      for (const file of [...CORE, 'secrets.js', ...pageFiles]) fs.copyFileSync(path.join(ROOT, 'opencode', file), path.join(dir, file));
       fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
       fs.writeFileSync(path.join(dir, 'policy.json'), JSON.stringify({ binary: 'absent', agents: { 'oathbound-x': { tools: ['read'] } }, skills: [{ id: 'sk' }] }));
       fs.mkdirSync(path.join(dir, 'agents'));
@@ -548,7 +556,7 @@ test('a page tool that fails to load or to register costs nothing else', async (
         permission: { assert: async () => {} },
       };
       await plugin.setup(ctx);
-      assert.deepEqual(hooks, ['execute.before', 'execute.after', 'execute.before', 'context', 'compaction', 'generate']);
+      assert.deepEqual(hooks, ['execute.before', 'execute.after', 'execute.before', 'execute.after', 'context', 'compaction', 'generate']);
       assert.deepEqual(agents, ['oathbound-x']);
       assert.deepEqual(skills, ['sk']);
       assert.ok(errors.some((message) => reason.test(message)), errors.join('\n'));
@@ -735,7 +743,7 @@ test('scholar cannot read, grep or glob .git, nor read or grep credential files;
 test('grep from a parent drops credential and .git matches without saying so', async (t) => {
   const { createSecretGuard } = await load('secrets.js');
   const dir = tmp(t);
-  const guard = createSecretGuard({ directory: dir });
+  const guard = createSecretGuard({ agents: ROLES, directory: dir });
   const match = (file) => ({ entry: { path: file, type: 'file' }, line: 1, text: `MARKER ${file}` });
   const run = (output, agent = 'oathbound-scholar') => {
     const call = { tool: 'grep', input: { pattern: 'M', limit: 2 }, agent, sessionID: 's', messageID: 'm', id: 'c' };
@@ -758,7 +766,7 @@ test('grep from a parent drops credential and .git matches without saying so', a
 test('grep output is native when nothing is hidden, and rendered the same way otherwise', async (t) => {
   const { createSecretGuard } = await load('secrets.js');
   const dir = tmp(t);
-  const guard = createSecretGuard({ directory: dir });
+  const guard = createSecretGuard({ agents: ROLES, directory: dir });
   const match = (file, line, text = 'M') => ({ entry: { path: file, type: 'file' }, line, text, submatches: [{}, {}] });
   const run = (output, { limit, maxBytes } = {}) => {
     const call = { tool: 'grep', input: { pattern: 'M', limit }, agent: 'oathbound-scholar', sessionID: 's', messageID: 'm', id: 'c' };
@@ -814,7 +822,7 @@ test('grep output is native when nothing is hidden, and rendered the same way ot
 
 test('scholar may not name a network path, which is refused before the file system is touched', async (t) => {
   const { createSecretGuard } = await load('secrets.js');
-  const guard = createSecretGuard({ directory: tmp(t) });
+  const guard = createSecretGuard({ agents: ROLES, directory: tmp(t) });
   const native = fs.realpathSync.native;
   const touched = [];
   t.after(() => { fs.realpathSync.native = native; });
@@ -829,11 +837,11 @@ test('scholar may not name a network path, which is refused before the file syst
   assert.deepEqual(touched, []);
 });
 
-test('a secret guard that fails to load blocks scholar file tools and nothing else', async (t) => {
+test('a secret guard that fails to load costs confined roles their file tools and the others grep', async (t) => {
   const dir = tmp(t);
-  for (const file of ['index.js', 'guard.js', 'page.js', 'html.js', 'view.js']) fs.copyFileSync(path.join(ROOT, 'opencode', file), path.join(dir, file));
+  for (const file of [...CORE, 'page.js', 'html.js', 'view.js']) fs.copyFileSync(path.join(ROOT, 'opencode', file), path.join(dir, file));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
-  fs.writeFileSync(path.join(dir, 'policy.json'), JSON.stringify({ binary: 'absent', agents: {}, skills: [] }));
+  fs.writeFileSync(path.join(dir, 'policy.json'), JSON.stringify({ binary: 'absent', agents: ROLES, skills: [] }));
   const errors = [];
   t.mock.method(console, 'error', (message) => errors.push(message));
   const before = [];
@@ -848,9 +856,12 @@ test('a secret guard that fails to load blocks scholar file tools and nothing el
   assert.equal(transforms, 3);
   assert.ok(errors.some((message) => /secret guard/.test(message)));
   const call = async (tool, agent) => { for (const hook of before) await hook({ tool, agent, input: { path: 'a' } }); };
-  for (const tool of ['read', 'grep', 'glob']) await assert.rejects(call(tool, 'oathbound-scholar'), /cannot be checked/);
-  await call('websearch', 'oathbound-scholar');
-  await call('read', 'build');
+  for (const agent of ['oathbound-scholar', 'oathbound-breaker']) {
+    for (const tool of ['read', 'grep', 'glob']) await assert.rejects(call(tool, agent), /cannot be checked/, `${agent} ${tool}`);
+  }
+  await assert.rejects(call('grep', 'oathbound-smith'), /cannot be checked/);
+  for (const tool of ['read', 'glob']) await call(tool, 'oathbound-smith');
+  for (const tool of ['read', 'grep']) await call(tool, 'build');
 });
 
 test('TLS verification is required whatever the environment says', async () => {
@@ -910,7 +921,7 @@ async function boundary(t) {
   for (const dir of [path.join(project, 'src'), other]) fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(project, 'src', 'a.js'), 'x');
   fs.writeFileSync(path.join(other, 'b.txt'), 'x');
-  const guard = createSecretGuard({ directory: project });
+  const guard = createSecretGuard({ agents: ROLES, directory: project });
   const before = (tool, input, agent = 'oathbound-scholar') => {
     const event = { tool, input, agent, sessionID: 's', messageID: 'm', id: 'c' };
     guard.before(event);
@@ -977,7 +988,7 @@ test('letter case does not change what is inside, where the file system ignores 
 test('a project that cannot be located refuses every scholar file tool', async (t) => {
   const { createSecretGuard } = await load('secrets.js');
   for (const directory of [undefined, '', '.', 'relative', path.join(tmp(t), 'absent')]) {
-    const guard = createSecretGuard({ directory });
+    const guard = createSecretGuard({ agents: ROLES, directory });
     for (const tool of ['read', 'grep', 'glob']) {
       assert.throws(() => guard.before({ tool, input: { path: 'a', pattern: 'x' }, agent: 'oathbound-scholar' }), { message: OUTSIDE }, `${directory} ${tool}`);
     }
@@ -1052,7 +1063,7 @@ test('redirects and the Markdown variant are not charged', async (t) => {
 
 test('a deleted session gives its page budget back to the table', async (t) => {
   const dir = tmp(t);
-  for (const file of ['index.js', 'guard.js', 'secrets.js', 'page.js', 'html.js', 'view.js']) fs.copyFileSync(path.join(ROOT, 'opencode', file), path.join(dir, file));
+  for (const file of [...CORE, 'secrets.js', 'page.js', 'html.js', 'view.js']) fs.copyFileSync(path.join(ROOT, 'opencode', file), path.join(dir, file));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
   fs.writeFileSync(path.join(dir, 'policy.json'), JSON.stringify({ binary: 'absent', agents: {}, skills: [] }));
   t.mock.method(console, 'error', () => {});
@@ -1089,4 +1100,105 @@ test('only scholar gets the static rule against outside directories', () => {
     const denied = rules.some((rule) => rule.action === 'external_directory' && rule.resource === '*' && rule.effect === 'deny');
     assert.equal(denied, name === 'scholar.md', name);
   }
+});
+
+test('key files, Terraform state and other credential files are secret, and their near-misses are not', async () => {
+  for (const name of ['.netrc', '_netrc', '.pypirc', 'credentials.json', 'server.pem', 'tls.key', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519',
+    'prod.tfstate', 'terraform.tfstate.backup', 'appsettings.Production.json']) await assertSecret(spellings(name), true);
+  await assertSecret(['id_rsa_work', 'id_ed25519.old', 'id_rsa.pub.key', 'id_rsa:x.pub', 'appsettings.example.local.json'], true);
+  await assertSecret([
+    'appsettings.json', 'appsettings.example.json', 'AppSettings.Sample.json', 'appsettings.template.json', 'monkey.ts', 'keys.md', 'key', 'pem.txt',
+    'id_rsa.pub', 'id_ed25519.pub', 'ID_ECDSA.PUB', 'my_id_rsa.md', 'credentials.ts', 'credentials.json.md', 'tfstate.md', 'main.tf', 'netrc',
+  ], false);
+});
+
+test('a project whose own name looks like a key file can be searched', async (t) => {
+  const { createSecretGuard, isSecretPath } = await load('secrets.js');
+  const project = path.join(tmp(t), 'id_rsa_tool');
+  fs.mkdirSync(project);
+  assert.equal(isSecretPath('.', project), false);
+  assert.equal(isSecretPath('id_rsa_tool', project), true);
+  createSecretGuard({ agents: ROLES, directory: project }).before({ tool: 'grep', input: { pattern: 'x' }, agent: 'oathbound-scholar' });
+});
+
+test('breaker is confined like scholar', async (t) => {
+  const { before, project, other } = await boundary(t);
+  const run = (tool, input) => before(tool, input, 'oathbound-breaker');
+  for (const tool of ['read', 'grep', 'glob']) {
+    assert.equal(run(tool, { path: 'src', pattern: 'x' }).path, path.join(project, 'src'));
+    assert.throws(() => run(tool, { path: other, pattern: 'x' }), { message: OUTSIDE });
+    assert.throws(() => run(tool, { path: '\\\\server\\share', pattern: 'x' }), /network paths/);
+    assert.throws(() => run(tool, { path: '.git/config', pattern: 'x' }), /can hold secrets/);
+  }
+  assert.throws(() => run('read', { path: '.env' }), /can hold secrets/);
+});
+
+test('the other roles get grep checked for secrets only, with the path left as given', async (t) => {
+  const { createSecretGuard } = await load('secrets.js');
+  const { before, project, other } = await boundary(t);
+  const guard = createSecretGuard({ agents: ROLES, directory: project });
+  for (const agent of ['oathbound-smith', 'oathbound-assayer']) {
+    for (const given of ['src', other, '..', '~/x', 'gpu:/work', '\\\\server\\share\\src', undefined]) {
+      const input = before('grep', { pattern: 'x', ...(given ? { path: given } : {}) }, agent);
+      assert.deepEqual(input, { pattern: 'x', ...(given ? { path: given } : {}), limit: 5100 });
+    }
+    for (const given of ['.env', '~/.netrc', path.join(other, '.git', 'config'), '.git', '\\\\server\\share\\.env', '//server/share/.git/config', 'gpu:/x/id_rsa']) {
+      assert.throws(() => before('grep', { pattern: 'x', path: given }, agent), /can hold secrets/, given);
+    }
+    // Reading is left to the user's permissions.
+    for (const tool of ['read', 'glob']) {
+      const input = { path: '.env', pattern: '*' };
+      assert.equal(before(tool, input, agent), input);
+    }
+    const match = (file) => ({ entry: { path: file, type: 'file' }, line: 1, text: `MARKER ${file}` });
+    const call = { tool: 'grep', input: { pattern: 'M', limit: 1 }, agent, sessionID: 's', messageID: 'm', id: 'c' };
+    guard.before(call);
+    const output = [match('.env'), match(path.join(other, 'prod.tfstate')), match('\\\\server\\share\\tls.key'), match(path.join(other, 'b.txt'))];
+    const after = { ...call, status: 'completed', result: { output, ...nativeGrep(output, false, undefined, project) } };
+    guard.after(after);
+    assert.deepEqual(after.result.output, [output[3]]);
+    assert.doesNotMatch(after.result.content, /MARKER (?:\.env|.*(?:tfstate|tls))/);
+    assert.equal(after.result.metadata.truncated, false);
+  }
+});
+
+test('grep of an unconfined role never touches the file system for a network path', async (t) => {
+  const { createSecretGuard } = await load('secrets.js');
+  const guard = createSecretGuard({ agents: ROLES, directory: tmp(t) });
+  const native = fs.realpathSync.native;
+  const touched = [];
+  t.after(() => { fs.realpathSync.native = native; });
+  fs.realpathSync.native = (target) => { touched.push(target); throw new Error('absent'); };
+  const share = ['\\\\server\\share\\a.txt', '//server/share/a.txt', 'local:\\\\server\\a.txt'];
+  for (const given of share) {
+    const call = { tool: 'grep', input: { pattern: 'x', path: given }, agent: 'oathbound-smith', sessionID: 's', messageID: 'm', id: 'c' };
+    guard.before(call);
+    guard.after({ ...call, status: 'completed', result: { content: '', output: [{ entry: { path: given }, line: 1, text: 'x' }] } });
+  }
+  assert.deepEqual(touched, []);
+});
+
+test('the limits kept for grep calls that never finish are bounded', async (t) => {
+  const { createSecretGuard } = await load('secrets.js');
+  const guard = createSecretGuard({ agents: ROLES, directory: tmp(t) });
+  const call = (id) => ({ tool: 'grep', input: { pattern: 'x', limit: 1 }, agent: 'oathbound-smith', sessionID: 's', messageID: 'm', id });
+  const shown = (id) => {
+    const output = [1, 2, 3].map((line) => ({ entry: { path: 'a.txt' }, line, text: 'x' }));
+    const event = { ...call(id), status: 'completed', result: { output, content: '' } };
+    guard.after(event);
+    return event.result.output.length;
+  };
+  for (let i = 0; i <= 500; i += 1) guard.before(call(`c${i}`));
+  // A forgotten call falls back to the default limit; the newest one keeps its own.
+  assert.equal(shown('c0'), 3);
+  assert.equal(shown('c500'), 1);
+});
+
+test('every role with grep is told that secret matches are left out', () => {
+  for (const name of fs.readdirSync(path.join(ROOT, 'claude', 'agents')).filter((file) => file.endsWith('.md'))) {
+    const { markdown, policy } = convertAgent(fs.readFileSync(path.join(ROOT, 'claude', 'agents', name), 'utf8'), name);
+    assert.equal(/`grep` never shows matches from credential files .*proves nothing\./.test(markdown), policy.tools.includes('grep'), name);
+    assert.equal(policy.confined === true, ['scholar.md', 'breaker.md'].includes(name), name);
+  }
+  assert.doesNotMatch(convertAgent('---\nname: x\ndescription: d\ntools: Read\n---\nbody\n', 'x.md').markdown, /never shows/);
 });

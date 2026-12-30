@@ -32,7 +32,9 @@ Chosen option: one self-contained plugin directory, built by an `opencode` write
 - Agents are converted from `claude/agents/` at build time and registered as `oathbound-<role>`. An agent the user already defined under that ID is not modified. Skills keep their IDs, and a skill already present in the registry is not replaced.
 - Converted agents carry only `deny` permission rules. An `allow` rule would be appended after the user's rules and override them.
 - A `tool.execute.before` hook refuses any tool outside the role's Claude tool list, including MCP and plugin tools that permission rules alone would leave available. For `shell` and `read` it sends a Claude-shaped payload to `oathbound-hook plugin-agent-guard`. A thrown error blocks the call.
-- Guard failure behaviour follows the default of a Claude Code command hook: an explicit deny or exit code 2 blocks. A missing binary, another exit code, a 5 second timeout or unreadable output lets the call proceed. The tool allowlist does not depend on the binary.
+- When the guard cannot run (a missing binary, an exit code other than 0 or 2, a 5 second timeout or unreadable output), `shell` is refused for roles that have it without any file editing tool: `assayer`, `sentinel` and `witness`. For them the guard is the only thing that keeps `shell` read-only. Every other call proceeds, as with a Claude Code command hook, and the first one in a session carries a warning in its result. The tool allowlist does not depend on the binary.
+- The plugin option `tools` adds MCP tool patterns to a role's allowlist. A pattern that could match a built-in or plugin tool is ignored, so the option cannot widen a role to `shell`, `edit` or Code Mode. Each role gets a `deny` rule for the MCP servers it cannot use, which keeps their instructions out of its prompt. The rules are rebuilt when a server changes, because OpenCode can load the plugin before it registers the servers.
+- Agents, skills and models are read before they are registered, and a bad one costs only itself, because an exception inside a registration disables the whole plugin, guard included.
 - Audit records go to `~/.oathbound/state` unless `AGENT_AUDIT_DIR` is set. The binary labels them as plugin records.
 - Models are inherited from the parent session unless the plugin option `models` maps a tier or an agent ID to `provider/model#variant`.
 - The installer supports `--runner opencode` only when named. `all` does not include it.
@@ -50,7 +52,9 @@ Rejected alternatives for choosing a model per delegation:
 
 - **Good:** No user agent, skill or configuration file is written, and the other host packages are unchanged.
 - **Bad:** The package contains a binary for one platform, as in [ADR-0009](0009-per-platform-native-hook-packaging.md). _Mitigation:_ build on the machine that runs it.
-- **Bad:** The guard fails open on infrastructure errors, and the warning goes to the OpenCode server process rather than to the conversation. _Mitigation:_ not addressed here; failing closed is a separate decision.
+- **Bad:** The guard still fails open for `read` and for the `shell` of roles that can edit files. _Mitigation:_ the agent sees a warning once per session.
+- **Bad:** Without a working binary, `assayer`, `sentinel` and `witness` have no `shell`. _Mitigation:_ the refusal gives the reason and tells the agent to report it.
+- **Bad:** An MCP tool enabled through `tools` can carry data out of the project. _Mitigation:_ it is off by default, and the role is told to send no project data, which is not enforced.
 - **Bad:** The plugin API may change between OpenCode releases. _Mitigation:_ repeat the smoke test below on each upgrade.
 - **Neutral:** The main session is not guarded, as with the Claude plugin, whose guard applies to `oathbound:` agents.
 - **Bad:** Routes depend on plugin APIs with no stability promise. _Mitigation:_ the plugin warns if the tool update did not apply.

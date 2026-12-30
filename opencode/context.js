@@ -1,4 +1,5 @@
 import { positive, readSection } from './agent-log.js';
+import { follow } from './events.js';
 
 const DEFAULTS = { noticeTokens: 150_000, windowShare: 0.6, modelLimits: {}, staleTokens: 100_000, cacheSeconds: 300, providerCacheSeconds: {} };
 const CHECKS = {
@@ -16,6 +17,7 @@ export function readContextSettings(options, warn = console.error) {
 const SOURCE = 'oathbound-context';
 // Both callers sit in the user's way: a host read that never answers must not hold the session.
 const DEADLINE_MS = 3000;
+const RELIST_MS = 300_000;
 const ENDED = new Set(['session.execution.succeeded', 'session.execution.failed', 'session.execution.interrupted']);
 
 const total = (tokens) => tokens
@@ -78,6 +80,7 @@ export function createContextRules({ ctx, options, log = () => {}, now = Date.no
   const running = new Map();
   const noticed = new Set();
   let models;
+  let listing;
   const report = (where, error) => warn(`Oathbound context rules: ${where} failed (${error?.message ?? error}).`);
   const child = (info) => Boolean(info.parentID) && info.agent?.startsWith('oathbound-') === true;
 
@@ -93,16 +96,22 @@ export function createContextRules({ ctx, options, log = () => {}, now = Date.no
     }
   }
 
+  // One read per period, shared by all callers. A read that answers late still fills an empty cache.
+  function listModels() {
+    if (listing && now() - listing.at < RELIST_MS) return listing.done;
+    const mine = listing = { at: now() };
+    const read = (async () => {
+      const listed = await ctx.model.list();
+      const data = Array.isArray(listed) ? listed : listed?.data;
+      if (data && (mine === listing || !models)) models = data;
+    })();
+    mine.done = deadline(read).catch((error) => report('listing models', error));
+    return mine.done;
+  }
+
   async function modelInfo(ref) {
     const find = () => models?.find((m) => m.providerID === ref.providerID && m.id === ref.id);
-    if (!find()) {
-      try {
-        const listed = await ctx.model.list();
-        models = Array.isArray(listed) ? listed : listed?.data;
-      } catch (error) {
-        report('listing models', error);
-      }
-    }
+    if (!find()) await listModels();
     return find();
   }
 
@@ -180,8 +189,15 @@ export function createContextRules({ ctx, options, log = () => {}, now = Date.no
   async function recordStep(sessionID, tokens) {
     const entry = running.get(sessionID);
     if (!entry || !tokens) return;
-    entry.local ??= local(sessionID);
-    if (!await entry.local) return;
+    const pending = entry.local ??= local(sessionID);
+    try {
+      if (!await pending) return;
+    } catch (error) {
+      // A later step may have copied the promise into a new entry, so clear it there.
+      const current = running.get(sessionID);
+      if (current?.local === pending) current.local = undefined;
+      throw error;
+    }
     log({ kind: 'step', session: sessionID, agent: entry.agent, model: entry.model, size: total(tokens), input: tokens.input, output: tokens.output, reasoning: tokens.reasoning, cacheRead: tokens.cache?.read, cacheWrite: tokens.cache?.write });
   }
 
@@ -218,13 +234,14 @@ export function createContextRules({ ctx, options, log = () => {}, now = Date.no
     handle,
     listen() {
       const controller = new AbortController();
-      (async () => {
-        try {
-          for await (const event of ctx.event.subscribe({ signal: controller.signal })) handle(event);
-        } catch (error) {
-          if (!controller.signal.aborted) report('following events', error);
-        }
-      })();
+      follow(ctx, {
+        signal: controller.signal,
+        handle,
+        // A missed step start would log a later step under an earlier model; `noticed` only times a log entry.
+        onGap: () => running.clear(),
+        report: (error) => report('following events', error),
+        timers,
+      }).catch((error) => report('following events', error));
       return () => controller.abort();
     },
   };

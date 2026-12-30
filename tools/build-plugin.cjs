@@ -146,9 +146,7 @@ function writeOpencodePackage(ctx, nativeBin, options) {
   const { convertAgent, describeSkills } = require('./opencode-package.cjs');
   copySkillsForRunner('opencode', path.join(out, 'skills'), sourceRoot, options);
   write('package.json', { name: 'oathbound', version, type: 'module', private: true, exports: { '.': './index.js' } });
-  copy('opencode/index.js', 'index.js');
-  for (const file of ['guard.js', 'secrets.js', 'page.js', 'html.js', 'view.js', 'agent-log.js', 'monitor.js']) copy(`opencode/${file}`, file);
-  copy('opencode/context.js', 'context.js');
+  for (const file of fs.readdirSync(path.join(sourceRoot, 'opencode')).filter((name) => name.endsWith('.js')).sort()) copy(`opencode/${file}`, file);
   const agents = {};
   const agentsSrc = path.join(sourceRoot, 'claude', 'agents');
   fs.mkdirSync(path.join(out, 'agents'));

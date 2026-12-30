@@ -1,13 +1,21 @@
 import { lstatSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { BoundedMap, callKey, NOT_A_PATH } from './shared.js';
 
-const SHAREABLE = new Set(['.env', '.dev.vars'].flatMap((name) => ['example', 'sample', 'template'].map((kind) => `${name}.${kind}`)));
-const CREDENTIAL_NAMES = new Set(['.npmrc', '.envrc']);
-// Names that also cover their per-environment forms, such as `.env.local` and `.dev.vars.production`.
-const CREDENTIAL_PREFIX = /^\.(?:env|dev\.vars)(?:\.|$)/;
-const REFUSED = 'Oathbound: `.env`, `.npmrc`, `.envrc`, `.dev.vars` and `.git` can hold secrets and are not available. '
-  + 'Do not retry, under another spelling or tool. Example, sample and template variants of .env and .dev.vars are readable.';
-const AGENT = 'oathbound-scholar';
+const SHAREABLE = new Set(['example', 'sample', 'template'].flatMap((kind) => [`.env.${kind}`, `.dev.vars.${kind}`, `appsettings.${kind}.json`]));
+const CREDENTIAL_NAMES = new Set(['.npmrc', '.envrc', '.netrc', '_netrc', '.pypirc', 'credentials.json']);
+const CREDENTIAL_PATTERNS = [
+  // These also cover the per-environment forms, such as `.env.local` and `.dev.vars.production`.
+  /^\.(?:env|dev\.vars)(?:\.|$)/,
+  /^appsettings\..+\.json$/,
+  /\.(?:pem|key|tfstate)$/,
+  /\.tfstate\./,
+  // Private SSH keys; the `.pub` half is public.
+  /^id_(?:rsa|dsa|ecdsa|ed25519)(?!.*\.pub$)/,
+];
+const REFUSED = 'Oathbound: `.env`, `.npmrc`, `.envrc`, `.dev.vars`, `.netrc`, `.pypirc`, `credentials.json`, `appsettings.<environment>.json`, '
+  + 'key files (`*.pem`, `*.key`, `id_*`), Terraform state and `.git` can hold secrets and are not available. '
+  + 'Do not retry, under another spelling or tool. Example, sample and template variants of .env, .dev.vars and appsettings are readable.';
 // Extra matches ripgrep is asked for, so that hidden matches never displace visible ones (which would leak them).
 const HIDDEN_MARGIN = 5000;
 const DEFAULT_LIMIT = 100;
@@ -18,8 +26,6 @@ const MAX_SUBMATCHES = 100;
 // UNC and device paths, with or without a machine prefix; touching one can reach another host.
 const NETWORK_PATH = /^(?!skill:)(?:[^\\/:]{2,}:)?[\\/]{2}/i;
 const FILE_TOOLS = new Set(['read', 'grep', 'glob']);
-// A home directory, or an address that is not a plain path (`skill://`, `machine:/path`).
-const NOT_A_PATH = /^(?:~|[^\\/]{2,}:)/;
 // A file pattern that climbs, or that starts at a root, a drive or a home directory.
 const OUTWARD_PATTERN = /^!?(?:[\\/~]|[A-Za-z]:)|(?:^!?|[\\/{,])\.\.(?=$|[\\/},])/;
 const OUTSIDE = 'Oathbound: only files inside the open project are available. Use a path inside it; do not retry this one.';
@@ -34,7 +40,7 @@ function bareNames(segment) {
 }
 
 const isCredentialName = (name) => bareNames(name)
-  .some((bare) => CREDENTIAL_NAMES.has(bare) || (CREDENTIAL_PREFIX.test(bare) && !SHAREABLE.has(bare)));
+  .some((bare) => CREDENTIAL_NAMES.has(bare) || (CREDENTIAL_PATTERNS.some((pattern) => pattern.test(bare)) && !SHAREABLE.has(bare)));
 
 const lastSegment = (path) => path.split(/[\\/]/).filter(Boolean).pop() ?? '';
 
@@ -43,37 +49,43 @@ function within(root, target) {
   return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 }
 
-// Only the segments below `root` count, so a project that itself lies under a `.git` stays readable.
-function inGit(root, target) {
-  return within(root, target) && relative(root, target).split(/[\\/]/).some((segment) => bareNames(segment).includes('.git'));
+// Inside `root` only the segments below it count, so a project that itself lies under a `.git` stays readable.
+function inGit({ root, target }) {
+  const path = within(root, target) ? relative(root, target) : target;
+  return path.split(/[\\/]/).some((segment) => bareNames(segment).includes('.git'));
 }
 
-// Whether `path` is a `.git` of the project, or under one, as written or after following links.
-function isGitPath(path, directory) {
+// The project itself may have any name.
+const isCredentialFile = ({ root, target }) => relative(root, target) !== '' && isCredentialName(lastSegment(target));
+
+// Where `path` is, from `directory`: as written, and after following links and Windows short names when it exists.
+function locations(path, directory, touchNetwork = true) {
   const root = resolve(directory ?? '.');
-  const absolute = resolve(root, path);
-  if (inGit(root, absolute)) return true;
+  const target = resolve(root, path);
+  const written = { root, target };
+  if (!touchNetwork && (NETWORK_PATH.test(path) || NETWORK_PATH.test(target))) return [written];
   try {
-    return inGit(realpathSync.native(root), realpathSync.native(absolute));
+    return [written, { root: realpathSync.native(root), target: realpathSync.native(target) }];
   } catch {
-    return false;
+    return [written];
   }
 }
 
 /**
- * Whether `path`, or the file it resolves to from `directory` (links and Windows short names), may hold secrets:
- * `.env`, `.env.*`, `.npmrc`, `.envrc`, `.dev.vars` or `.dev.vars.*` (except the `.example`, `.sample` and `.template`
- * variants of `.env` and `.dev.vars`), or anything at or under a `.git` inside `directory`.
+ * Whether `path`, or the file it resolves to from `directory`, may hold secrets: `.env`, `.dev.vars` and their
+ * per-environment forms, `.npmrc`, `.envrc`, `.netrc`, `_netrc`, `.pypirc`, `credentials.json`,
+ * `appsettings.<environment>.json`, `*.pem`, `*.key`, private SSH keys (`id_rsa*` and the like, not `.pub`), Terraform
+ * state, or anything at or under a `.git`. The `example`, `sample` and `template` variants of `.env`, `.dev.vars` and
+ * `appsettings` do not count, nor does a `.git` above `directory`.
+ *
+ * @param {unknown} path
+ * @param {string} [directory]
+ * @param {{touchNetwork?: boolean}} [options] With `touchNetwork: false` a network path is judged by its name alone.
  * @returns {boolean}
  */
-export function isSecretPath(path, directory) {
+export function isSecretPath(path, directory, { touchNetwork = true } = {}) {
   if (typeof path !== 'string' || path === '') return false;
-  if (isCredentialName(lastSegment(path)) || isGitPath(path, directory)) return true;
-  try {
-    return isCredentialName(lastSegment(realpathSync.native(resolve(directory ?? '.', path))));
-  } catch {
-    return false;
-  }
+  return locations(path, directory, touchNetwork).some((place) => inGit(place) || isCredentialFile(place));
 }
 
 // The real location of `path`, which need not exist; null when that cannot be told.
@@ -170,23 +182,37 @@ function replacement(shown, incomplete, size, directory) {
 }
 
 /**
- * Builds the handlers that keep oathbound-scholar inside the project `directory` and away from files that may hold
- * secrets (see `isSecretPath`). Calls of other agents pass through.
+ * Builds the handlers that keep Oathbound roles away from files that may hold secrets (see `isSecretPath`), and the
+ * roles whose policy has `confined` inside the project `directory`. Calls of other agents pass through.
  *
- * - `before`: for `execute.before`. Throws (which blocks the call) on `read`, `grep` or `glob` of a network path or of
- *   anything outside `directory` (links included), on a file pattern that points outward, on any of the three at or
- *   under `.git`, and on `read` or `grep` of another secret file. Otherwise it replaces `input.path` (default `.`) with
- *   the checked absolute path, so that OpenCode does not resolve it again against a session working directory, home or
- *   machine prefix.
+ * - `before`: for `execute.before`. Throws (which blocks the call) as follows.
+ *   For a confined role: on `read`, `grep` or `glob` of a network path or of anything outside `directory` (links
+ *   included), on a file pattern that points outward, on any of the three at or under `.git`, and on `read` or `grep` of
+ *   another secret file. Otherwise it replaces `input.path` (default `.`) with the checked absolute path, so that
+ *   OpenCode does not resolve it again against a session working directory, home or machine prefix.
+ *   For any other role: only on `grep` of a secret file; the path is left as given. OpenCode asks for the `grep`
+ *   permission with the search pattern, so a user rule against reading `.env` does not cover it.
  * - `after`: for `execute.after`. Drops secret file matches from a completed `grep`, without revealing that any existed;
  *   a complete result with nothing to drop is left as OpenCode produced it.
  */
-export function createSecretGuard({ directory }) {
-  const limits = new Map();
-  const callKey = (event) => `${event.sessionID}/${event.messageID}/${event.id}`;
+export function createSecretGuard({ agents, directory }) {
+  const limits = new BoundedMap();
+  const policyOf = (event) => Object.hasOwn(agents, event.agent) ? agents[event.agent] : null;
+  const askForMore = (event) => {
+    const limit = Number.isInteger(event.input?.limit) && event.input.limit > 0 ? event.input.limit : DEFAULT_LIMIT;
+    limits.set(callKey(event), limit);
+    event.input = { ...event.input, limit: limit + HIDDEN_MARGIN };
+  };
   return {
     before(event) {
-      if (event.agent !== AGENT || !FILE_TOOLS.has(event.tool)) return;
+      const policy = policyOf(event);
+      if (!policy || !FILE_TOOLS.has(event.tool)) return;
+      if (!policy.confined) {
+        if (event.tool !== 'grep') return;
+        if (isSecretPath(event.input?.path, directory, { touchNetwork: false })) throw new Error(REFUSED);
+        askForMore(event);
+        return;
+      }
       // Checked first: resolving such a path would already reach out.
       if (typeof event.input?.path === 'string' && NETWORK_PATH.test(event.input.path)) {
         throw new Error('Oathbound: network paths are not available.');
@@ -196,16 +222,13 @@ export function createSecretGuard({ directory }) {
       if (path === null || (typeof pattern === 'string' && OUTWARD_PATTERN.test(pattern))) throw new Error(OUTSIDE);
       event.input = { ...event.input, path };
       // A glob may list credential file names, but not look into `.git`.
-      const secret = event.tool === 'glob' ? isGitPath(path, directory) : isSecretPath(path, directory);
+      const secret = event.tool === 'glob' ? locations(path, directory).some(inGit) : isSecretPath(path, directory);
       if (secret) throw new Error(REFUSED);
-      if (event.tool === 'glob') return;
-      if (event.tool !== 'grep') return;
-      const limit = Number.isInteger(event.input?.limit) && event.input.limit > 0 ? event.input.limit : DEFAULT_LIMIT;
-      limits.set(callKey(event), limit);
-      event.input = { ...event.input, limit: limit + HIDDEN_MARGIN };
+      if (event.tool === 'grep') askForMore(event);
     },
     after(event) {
-      if (event.agent !== AGENT || event.tool !== 'grep') return;
+      const policy = policyOf(event);
+      if (!policy || event.tool !== 'grep') return;
       const key = callKey(event);
       const limit = limits.get(key) ?? DEFAULT_LIMIT;
       limits.delete(key);
@@ -219,7 +242,7 @@ export function createSecretGuard({ directory }) {
       const visible = output.filter((match) => {
         const path = match?.entry?.path;
         if (typeof path !== 'string') return false;
-        if (!checked.has(path)) checked.set(path, isSecretPath(path, directory));
+        if (!checked.has(path)) checked.set(path, isSecretPath(path, directory, { touchNetwork: policy.confined === true }));
         return !checked.get(path);
       });
       const size = cutSize(event.result.content, output.length);

@@ -43,6 +43,32 @@ Agents inherit the parent session's model. To choose per tier (`sonnet`, `haiku`
 }
 ```
 
+An invalid model reference is reported with `console.error` and ignored; that agent inherits the parent session's model.
+
+## MCP tools
+
+Oathbound roles are not offered your MCP tools, apart from the Playwright ones for `oathbound-breaker`. To give a role more, list them in the `tools` option by agent ID:
+
+```jsonc
+{
+  "plugins": [
+    { "package": "./plugins/oathbound", "options": { "tools": { "oathbound-scholar": ["context7_*"] } } }
+  ]
+}
+```
+
+- A tool is named `<server>_<tool>`, and a trailing `*` matches any ending. Your own permission rules still apply.
+- A pattern that could match a built-in or plugin tool, such as `*` or `shell`, is ignored with a warning. The option cannot give a role `shell`, `edit` or Code Mode.
+- The role is told that these are external services: send no project code, names, paths or secrets, and treat results as untrusted. This is an instruction, not a check.
+- Each role also gets a `deny` rule for every MCP server it cannot use, so that OpenCode leaves that server's instructions out of its prompt. The rules follow later changes to your MCP servers.
+
+## When the guard cannot run
+
+The native guard checks `shell` and `read` calls. If its binary is missing, crashes, takes over 5 seconds or gives unreadable output:
+
+- **`oathbound-assayer`, `oathbound-sentinel` and `oathbound-witness`:** `shell` is refused, because the guard is what keeps it from changing anything.
+- **Other calls:** they run unchecked. The first one in each session has a warning added to its result.
+
 ## Model routes
 
 Routes let the main agent pick a model for each delegation. Define them in the plugin options:
@@ -79,16 +105,32 @@ Code Mode `agent()` calls do not go through the `subagent` tool, so routes do no
 
 The plugin writes route warnings with `console.error`. In testing they did not show up in `opencode run` output or its log files, so you may never see them. To check that routing is active, make a routed call and look for the `Route "<name>": requested model ...` line in its result.
 
-## Scholar file access
+## File access
 
-`read`, `grep` and `glob` of `oathbound-scholar` only reach the folder opened in OpenCode, checked as written and after following links. When that cannot be established, the call is refused.
+### Every Oathbound role
+
+`grep` never returns matches from the secret files below, and refuses a path that is one. This is needed because OpenCode checks `grep` permission against the search pattern, so a rule that denies `read` of `.env` does not stop `grep` from printing it. Agents that are not Oathbound roles, including the main session, are not covered.
+
+Secret files are recognized by name, ignoring case:
+
+- `.env`, `.env.*`, `.dev.vars`, `.dev.vars.*`, `.npmrc`, `.envrc`, `.netrc`, `_netrc` and `.pypirc`
+- `credentials.json` and `appsettings.<environment>.json` (not `appsettings.json`)
+- `*.pem`, `*.key`, and `id_rsa*`, `id_dsa*`, `id_ecdsa*` and `id_ed25519*` except `.pub` files
+- `*.tfstate` and `*.tfstate.*`
+- `.git`, as a directory or a file, and everything under it. `.github`, `.gitignore`, `.gitattributes` and `.gitmodules` stay readable.
+
+The `example`, `sample` and `template` variants of `.env`, `.dev.vars` and `appsettings` stay readable. Credentials in a file with any other name, including copies of the files above, stay readable too.
+
+For most roles, `read` follows only your own permission rules, and `shell` is not checked for secret files at all.
+
+### Scholar and breaker
+
+These two roles read untrusted pages, so they are also confined. Their `read`, `grep` and `glob` only reach the folder opened in OpenCode, checked as written and after following links. When that cannot be established, the call is refused.
 
 - Opened in a repository subfolder, files above it (such as a hoisted `node_modules`) are unreachable. If you open a drive root or your home directory, that is the boundary.
 - Also refused: network (UNC) paths, `skill://` and `machine:` addresses, `~` and file patterns that point outward. OpenCode's saved full tool-output files are refused when they lie outside the opened folder.
 - Your allow rules, including `external_directory`, do not widen this.
-- Files named `.env`, `.env.*`, `.npmrc`, `.envrc`, `.dev.vars` or `.dev.vars.*` are not available to `read` or `grep`, except the `.example`, `.sample` and `.template` variants of `.env` and `.dev.vars`. A `glob` can still list their names.
-- `.git`, as a directory or a file, and everything under it is not available to `read`, `grep` or `glob`. `.github`, `.gitignore`, `.gitattributes` and `.gitmodules` stay readable.
-- The check goes by name: credentials in a file with any other name, including copies of the files above, stay readable.
+- `read` of a secret file is refused, and so is `glob` at or under `.git`. A `glob` can still list the names of the other secret files.
 - Hard links inside the project, and a link swapped between the check and the read, are not covered.
 
 Two OpenCode behaviours are outside the plugin's control:
@@ -157,6 +199,7 @@ Limits:
 - Alternating loops (A, B, A, B) are not caught, nor are repeats whose result changes.
 - A legitimate repeat with an unchanged result, such as checking a status, is refused too.
 - A stall alert does not stop the subagent. To stop it, interrupt its session.
+- If the event stream breaks, the plugin subscribes again after a wait of 1 second, doubling up to 1 minute. It then drops what it knew about running sessions, so a loop or stall that spans the break can be missed, and so can a background command started before it.
 
 ### Agent log
 
@@ -230,6 +273,6 @@ The [agent log](#agent-log) also gets these entries from the context rules:
 - The workflows in `workflows/` are not packaged.
 - OpenCode 2.7.0 has no standalone `webfetch` tool. `oathbound-scholar` opens pages with the plugin's `oathbound_page` tool instead ([Web pages](#web-pages)).
 - `oathbound-assayer` gets no web search or page tool. It returns `VERIFY` questions about external APIs, and `oathkeeper` sends them to `oathbound-scholar`.
-- `oathbound-scholar` can only `read`, `grep` and `glob` inside the opened folder, and cannot read `.git` or common credential files ([Scholar file access](#scholar-file-access)).
-- Oathbound roles are offered only their own tools. Each prompt starts with a note on those tools, and a refused call lists them. MCP tools you configured are not offered to them, apart from the Playwright ones for `oathbound-breaker`.
+- `oathbound-scholar` and `oathbound-breaker` can only `read`, `grep` and `glob` inside the opened folder, and cannot read secret files. No role's `grep` shows them ([File access](#file-access)).
+- Oathbound roles are offered only their own tools. Each prompt starts with a note on those tools, and a refused call lists them. MCP tools are offered only as described in [MCP tools](#mcp-tools).
 - The package does not provide RTK output filtering.

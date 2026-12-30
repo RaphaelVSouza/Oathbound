@@ -400,20 +400,23 @@ test('an update OpenCode does not apply is warned about once and never throws', 
   }
 });
 
+const MODULES = ['index.js', 'guard.js', 'shared.js', 'tool-access.js', 'events.js', 'secrets.js', 'page.js', 'html.js', 'view.js'];
 // The default export reads the files the build places beside it, so stage a minimal copy of them.
-async function setupPlugin(t, options, { tools = new Map([['subagent', subagentTool()]]), toolDomain = {}, sessionDomain = {} } = {}) {
+async function setupPlugin(t, options, { tools = new Map([['subagent', subagentTool()]]), toolDomain = {}, sessionDomain = {}, policy = {}, prepare = () => {}, context = {} } = {}) {
   const dir = tmp(t);
-  for (const file of ['index.js', 'guard.js', 'secrets.js', 'page.js', 'html.js', 'view.js']) fs.copyFileSync(path.join(ROOT, 'opencode', file), path.join(dir, file));
+  for (const file of MODULES) fs.copyFileSync(path.join(ROOT, 'opencode', file), path.join(dir, file));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
   fs.writeFileSync(path.join(dir, 'policy.json'), JSON.stringify({
     binary: 'absent',
     agents: { 'oathbound-x': { guardType: 'oathbound:x', tier: 'haiku', tools: ['read'] } },
     skills: [{ id: 'sk' }],
+    ...policy,
   }));
   fs.mkdirSync(path.join(dir, 'agents'));
   fs.writeFileSync(path.join(dir, 'agents', 'oathbound-x.md'), '---\ndescription: "d"\nmode: subagent\npermissions: []\n---\nbody\n');
   fs.mkdirSync(path.join(dir, 'skills', 'sk'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'skills', 'sk', 'SKILL.md'), 'skill body');
+  prepare(dir);
 
   const errors = [];
   t.mock.method(console, 'error', (message) => errors.push(message));
@@ -435,13 +438,17 @@ async function setupPlugin(t, options, { tools = new Map([['subagent', subagentT
     event: { subscribe: async function* () {} },
     permission: { assert: async () => {} },
     skill: { transform: async (callback) => callback({ get: () => undefined, add: (skill) => seen.skills.push(skill.id) }) },
+    ...context,
   };
   const { default: plugin } = await import(pathToFileURL(path.join(dir, 'index.js')).href);
-  await plugin.setup(ctx);
-  return { seen, tools, errors: errors.filter((message) => !/guard binary missing/.test(message)) };
+  const cleanup = await plugin.setup(ctx);
+  // Keeps collecting after setup.
+  const reported = errors.filter((message) => !/guard binary missing/.test(message));
+  errors.push = (...messages) => reported.push(...messages);
+  return { seen, tools, ctx, cleanup, errors: reported };
 }
 
-const BASE_HOOKS = ['execute.before', 'execute.after', 'execute.before'];
+const BASE_HOOKS = ['execute.before', 'execute.after', 'execute.before', 'execute.after'];
 // As OpenCode runs them: each in registration order, until one refuses.
 const runBefore = (hooks) => async (event) => {
   for (const [name, handler] of hooks) if (name === 'execute.before') await handler(event);
@@ -492,8 +499,8 @@ test('setup warns when the subagent tool is missing', async (t) => {
 test('a failure while setting up routes keeps the guard, agents and skills', async (t) => {
   const hooks = [];
   const failingAfter = async (name, handler) => {
-    // The first `execute.after` belongs to the secret guard; the second one to the routes.
-    if (name === 'execute.after' && hooks.some(([seen]) => seen === name)) throw new Error('no after hook');
+    // The first two `execute.after` belong to the secret guard and the unchecked call notice; the third to the routes.
+    if (name === 'execute.after' && hooks.filter(([seen]) => seen === name).length === 2) throw new Error('no after hook');
     hooks.push([name, handler]);
   };
   const cases = [
@@ -550,4 +557,337 @@ test('malformed routes disable routing with one error while agents, skills and t
       assert.deepEqual(seen.skills, ['sk']);
     });
   }
+});
+
+const realPolicies = () => {
+  const dir = path.join(ROOT, 'claude', 'agents');
+  return Object.fromEntries(fs.readdirSync(dir).filter((name) => name.endsWith('.md'))
+    .map((file) => convertAgent(fs.readFileSync(path.join(dir, file), 'utf8'), file)).map((agent) => [agent.id, agent.policy]));
+};
+const AGENT_FILE = '---\ndescription: "d"\nmode: subagent\npermissions: [{"action":"edit","resource":"*","effect":"deny"}]\n---\nbody\n';
+const role = (extra = {}) => ({ guardType: 'oathbound:x', tier: 'haiku', tools: ['read'], ...extra });
+
+// Runs setup with these roles and returns each agent as registered.
+async function registeredAgents(t, options, agents, { context = {}, ...rest } = {}) {
+  const registered = {};
+  let replay;
+  const result = await setupPlugin(t, options, {
+    policy: { agents },
+    ...rest,
+    prepare: (dir) => {
+      for (const id of Object.keys(agents)) fs.writeFileSync(path.join(dir, 'agents', `${id}.md`), AGENT_FILE);
+      rest.prepare?.(dir);
+    },
+    context: {
+      agent: {
+        transform: async (callback) => {
+          replay = () => callback({
+            get: () => undefined,
+            update: (id, update) => { registered[id] = { permissions: [] }; update(registered[id]); },
+          });
+          replay();
+        },
+      },
+      ...context,
+    },
+  });
+  return { ...result, registered, replay };
+}
+
+test('a bad agent file, skill file or model costs only that entry', async (t) => {
+  const { seen, errors, registered, replay } = await registeredAgents(
+    t,
+    { models: { 'oathbound-a': 'nomodel', 'oathbound-b': ['a/b'], haiku: 'mock/m#high' } },
+    { 'oathbound-bad': role(), 'oathbound-gone': role(), 'oathbound-a': role(), 'oathbound-b': role(), 'oathbound-c': role() },
+    {
+      policy: { agents: {
+        'oathbound-bad': role(), 'oathbound-gone': role(), 'oathbound-a': role(), 'oathbound-b': role(), 'oathbound-c': role(),
+      }, skills: [{ id: 'absent' }, { id: 'sk' }] },
+      prepare: (dir) => {
+        fs.writeFileSync(path.join(dir, 'agents', 'oathbound-bad.md'), 'no frontmatter');
+        fs.rmSync(path.join(dir, 'agents', 'oathbound-gone.md'));
+      },
+    },
+  );
+  replay();
+  assert.deepEqual(Object.keys(registered), ['oathbound-a', 'oathbound-b', 'oathbound-c']);
+  assert.equal(registered['oathbound-a'].model, undefined);
+  assert.equal(registered['oathbound-b'].model, undefined);
+  assert.deepEqual(registered['oathbound-c'].model, { providerID: 'mock', id: 'm', variant: 'high' });
+  assert.equal(registered['oathbound-c'].system, 'body');
+  assert.deepEqual(seen.skills, ['sk']);
+  assert.equal(errors.length, 5, errors.join('\n'));
+  for (const reason of [/agent oathbound-bad could not be loaded/, /agent oathbound-gone could not/, /"nomodel".*models\.oathbound-a/, /\["a\/b"\].*models\.oathbound-b/, /skill absent could not/]) {
+    assert.equal(errors.filter((message) => reason.test(message)).length, 1, String(reason));
+  }
+});
+
+test('a models option that is not an object registers every agent without a model', async (t) => {
+  for (const models of ['a/b', ['a/b'], 5, null]) {
+    const { registered, errors } = await registeredAgents(t, { models }, { 'oathbound-x': role() });
+    assert.equal(registered['oathbound-x'].model, undefined);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /"models" must be an object/);
+  }
+});
+
+test('an editor that throws for one entry is reported once and does not escape the transform', async (t) => {
+  const added = [];
+  const failFor = (bad, done) => (id) => { if (id === bad) throw new Error('refused'); done.push(id); };
+  const agents = [];
+  const update = failFor('oathbound-a', agents);
+  const add = failFor('sk', added);
+  const twice = (editor) => ({ transform: async (callback) => { callback(editor); callback(editor); } });
+  const { errors } = await registeredAgents(t, {}, { 'oathbound-a': role(), 'oathbound-b': role() }, {
+    context: {
+      agent: twice({ get: () => undefined, update }),
+      skill: twice({ get: () => undefined, add: (skill) => add(skill.id) }),
+    },
+  });
+  assert.deepEqual(agents, ['oathbound-b', 'oathbound-b']);
+  assert.deepEqual(errors.map((message) => /the (.*) could not be registered \(refused\)/.exec(message)?.[1]), ['agent oathbound-a', 'skill sk']);
+});
+
+test('an agent or skill the user defined is left alone', async (t) => {
+  const touched = [];
+  const { errors } = await registeredAgents(t, {}, { 'oathbound-x': role() }, {
+    context: {
+      agent: { transform: async (callback) => callback({ get: () => ({ system: 'mine' }), update: (id) => touched.push(id) }) },
+      skill: { transform: async (callback) => callback({ get: () => ({}), add: (skill) => touched.push(skill.id) }) },
+    },
+  });
+  assert.deepEqual([touched, errors], [[], []]);
+});
+
+test('roles with a shell but no file editing fail closed', () => {
+  const policies = realPolicies();
+  assert.deepEqual(Object.keys(policies).filter((id) => policies[id].failClosed), ['oathbound-assayer', 'oathbound-sentinel', 'oathbound-witness']);
+  assert.equal(Object.hasOwn(policies['oathbound-smith'], 'failClosed'), false);
+});
+
+test('an unchecked shell call is refused for a fail-closed role and reported once per session otherwise', async (t) => {
+  const { createToolGuard } = await load('index.js');
+  const { createGuardNotice, runGuard } = await load('guard.js');
+  const dir = tmp(t);
+  const script = (name, source, options) => {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, source);
+    return () => runGuard(process.execPath, {}, { args: [file], ...options });
+  };
+  const failures = [
+    [() => runGuard(path.join(dir, 'missing'), {}), /ENOENT/],
+    [script('slow.js', 'setTimeout(() => {}, 30000)', { timeoutMs: 200 }), /signal/],
+    [script('crash.js', 'process.exit(1)'), /exit code 1/],
+    [script('garbage.js', "process.stdout.write('not json')"), /unreadable output/],
+  ];
+  const agents = realPolicies();
+  for (const [guard, reason] of failures) {
+    const warnings = [];
+    const notice = createGuardNotice();
+    const hook = createToolGuard({ agents, binary: 'unused', notice, guard, env: { AGENT_AUDIT_DIR: dir }, warn: (message) => warnings.push(message) });
+    const event = (tool, agent, id, sessionID = agent) => ({ tool, agent, sessionID, messageID: 'm', id, input: { command: 'git status', path: 'a' } });
+    for (const agent of ['oathbound-assayer', 'oathbound-sentinel', 'oathbound-witness']) {
+      await assert.rejects(hook(event('shell', agent, 'c0')), (error) => reason.test(error.message) && /refused\. Do not retry; report this blocker/.test(error.message));
+    }
+    assert.equal(warnings.length, 3);
+    const run = async (tool, agent, id, result, status = 'completed') => {
+      const call = event(tool, agent, id);
+      await hook(call);
+      const after = { ...call, status, result };
+      notice.after(after);
+      return after.result?.content;
+    };
+    // A failed call shows nothing, so the notice waits for the next one.
+    await run('shell', 'oathbound-smith', 'c1', undefined, 'error');
+    const [first, told] = await run('shell', 'oathbound-smith', 'c2', { content: 'out' });
+    assert.deepEqual(first, { type: 'text', text: 'out' });
+    assert.match(told.text, reason);
+    assert.equal(await run('read', 'oathbound-smith', 'c3', { content: 'out' }), 'out');
+    const read = await run('read', 'oathbound-assayer', 'c4', { content: [{ type: 'text', text: 'file' }] });
+    assert.equal(read.length, 2);
+    assert.match(read[1].text, /not checked/);
+  }
+});
+
+test('the startup message says what a missing binary costs', async (t) => {
+  const messages = [];
+  const setup = (agents) => setupPlugin(t, {}, { policy: { agents }, prepare: () => {} });
+  await setup({ 'oathbound-x': role() });
+  messages.push(...console.error.mock.calls.map((call) => call.arguments[0]));
+  t.mock.restoreAll();
+  await setup({ 'oathbound-x': role({ failClosed: true }) });
+  messages.push(...console.error.mock.calls.map((call) => call.arguments[0]));
+  const [plain, closed] = messages.filter((message) => /binary missing/.test(message));
+  assert.match(plain, /\. Shell and read calls of Oathbound agents run unchecked\.$/);
+  assert.match(closed, /Shell calls of oathbound-x are refused\. Other shell and read calls of Oathbound agents run unchecked\.$/);
+});
+
+test('the guard is told where a shell command runs', async (t) => {
+  const { createToolGuard } = await load('index.js');
+  const directory = tmp(t);
+  const sent = [];
+  const hook = createToolGuard({
+    agents: { 'oathbound-smith': role({ tools: ['shell', 'read'] }) }, binary: 'unused', directory, env: {},
+    guard: async (_binary, payload) => { sent.push(payload.cwd); return { deny: null, warning: null }; },
+  });
+  const absolute = path.resolve(directory, '..', 'other');
+  const cases = [
+    [undefined, directory], ['', directory], ['  ', directory], [5, directory], ['sub', path.join(directory, 'sub')], ['..', path.dirname(directory)],
+    [absolute, absolute], ['~', '~'], ['~/x', '~/x'], ['gpu:~/project', 'gpu:~/project'], ['gpu:/work', 'gpu:/work'],
+    ...(process.platform === 'win32' ? [['C:\\x', 'C:\\x'], ['c:/x', 'c:\\x']] : []),
+  ];
+  for (const [workdir, expected] of cases) {
+    sent.length = 0;
+    await hook({ tool: 'shell', agent: 'oathbound-smith', input: { command: 'ls', workdir } });
+    assert.deepEqual(sent, [expected], String(workdir));
+  }
+  sent.length = 0;
+  await hook({ tool: 'read', agent: 'oathbound-smith', input: { path: 'a', workdir: 'sub' } });
+  assert.deepEqual(sent, [directory]);
+});
+
+test('the tools option adds MCP tools to a role in the guard, the filter and the prompt', async (t) => {
+  const agents = { 'oathbound-x': role({ reservedTools: realPolicies()['oathbound-scholar'].reservedTools }), 'oathbound-y': role() };
+  const { seen, errors, registered } = await registeredAgents(t, { tools: { 'oathbound-x': ['context7_*', 'docs_search', 'context7_*'] } }, agents);
+  assert.deepEqual(errors, []);
+  const guard = runBefore(seen.hooks);
+  await guard({ tool: 'context7_query', agent: 'oathbound-x', input: {} });
+  await guard({ tool: 'docs_search', agent: 'oathbound-x', input: {} });
+  await assert.rejects(guard({ tool: 'docs_delete', agent: 'oathbound-x', input: {} }), /Tools of this role: read, context7_\*, docs_search\.$/);
+  await assert.rejects(guard({ tool: 'context7_query', agent: 'oathbound-y', input: {} }), /not available/);
+  const tools = { context7_query: {}, docs_delete: {}, shell: {} };
+  seen.session[0][1]({ agent: 'oathbound-x', tools });
+  assert.deepEqual(Object.keys(tools), ['context7_query']);
+  assert.match(registered['oathbound-x'].system, /^body\n\nException to "Other tools are refused": .*`context7_\*`, `docs_search`.*external services.*untrusted data\.$/);
+  assert.equal(registered['oathbound-y'].system, 'body');
+});
+
+test('the tools option can never widen a role to a built-in or plugin tool', async () => {
+  const { addExtraTools } = await load('tool-access.js');
+  const agents = realPolicies();
+  const attempt = (option, from = agents) => {
+    const warnings = [];
+    return { result: addExtraTools(from, option, (message) => warnings.push(message)), warnings };
+  };
+  const reserved = [
+    'read', 'grep', 'glob', 'shell', 'bash', 'edit', 'write', 'patch', 'webfetch', 'websearch', 'skill', 'subagent', 'execute', 'question', 'generate_image',
+    'generate_video', 'automation_create', 'automation_*', 'opencode_api', 'machine_x', 'browser', 'browser_click', 'classify', 'cancel', 'cd', 'handoff',
+    'todowrite', 'oathbound_page',
+  ];
+  const wide = ['*', 's*', 'sh*', 'shell*', 'e*', 'exec*', 'b*', 'auto*', 'browser*', 'oathbound_*', 'w*'];
+  const malformed = ['', '  ', 5, null, {}, ' shell', 'con*text', '**', 'a b'];
+  for (const pattern of [...reserved, ...wide, ...malformed]) {
+    const { result, warnings } = attempt({ 'oathbound-scout': [pattern] });
+    assert.deepEqual(result, agents, String(pattern));
+    assert.equal(warnings.length, 1, String(pattern));
+  }
+  for (const option of ['x', [], null, { 'oathbound-none': ['a_*'] }, { constructor: ['a_*'] }, { 'oathbound-scout': 'a_*' }, { 'oathbound-scout': { 0: 'a_*' } }]) {
+    const { result, warnings } = attempt(option);
+    assert.deepEqual(result, agents, JSON.stringify(option));
+    assert.equal(warnings.length, 1, JSON.stringify(option));
+  }
+  // One bad pattern does not cost the good one.
+  const mixed = attempt({ 'oathbound-scout': ['shell', 'context7_*'] });
+  assert.deepEqual(mixed.result['oathbound-scout'].extraTools, ['context7_*']);
+  assert.equal(mixed.warnings.length, 1);
+  assert.equal(agents['oathbound-scout'].tools.includes('context7_*'), false);
+  const unlisted = attempt({ 'oathbound-x': ['context7_*'] }, { 'oathbound-x': role() });
+  assert.deepEqual(unlisted.result, { 'oathbound-x': role() });
+  assert.match(unlisted.warnings[0], /does not list the reserved tools/);
+});
+
+test('a role is denied the MCP servers of which it may use no tool', async (t) => {
+  const reservedTools = realPolicies()['oathbound-scholar'].reservedTools;
+  const agents = { 'oathbound-x': role({ reservedTools }), 'oathbound-y': role({ tools: ['read', 'playwright_browser_click'] }) };
+  const servers = [{ name: 'context7' }, { name: 'playwright' }, { name: 'my docs.v2' }, {}, null];
+  for (const listed of [servers, { location: {}, data: servers }]) {
+    const { registered, errors } = await registeredAgents(t, { tools: { 'oathbound-x': ['context7_query'] } }, agents, { context: { mcp: { list: async () => listed } } });
+    const rules = (id) => registered[id].permissions.slice(1);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(rules('oathbound-x').map((rule) => rule.action), ['playwright_*', 'my_docs_v2_*']);
+    assert.deepEqual(rules('oathbound-y').map((rule) => rule.action), ['context7_*', 'my_docs_v2_*']);
+    assert.equal(rules('oathbound-x').every((rule) => rule.effect === 'deny' && rule.resource === '*'), true);
+  }
+});
+
+test('MCP servers that appear after setup still get their deny rules', async (t) => {
+  const settle = () => new Promise((resolve) => { setTimeout(resolve, 20); });
+  let answer = async () => [];
+  let calls = 0;
+  let reloads = 0;
+  let publish;
+  let seen;
+  const subject = await registeredAgents(t, {}, { 'oathbound-x': role() }, { context: {
+    mcp: { list: () => { calls += 1; return answer(); } },
+    event: { subscribe: async function* ({ types, signal }) {
+      if (!types?.includes('mcp.status.changed')) return;
+      seen = signal;
+      while (!signal.aborted) yield await new Promise((resolve) => { publish = () => resolve({ type: 'mcp.status.changed' }); });
+    } },
+  } });
+  subject.ctx.agent.reload = async () => { reloads += 1; subject.replay(); };
+  const actions = () => subject.registered['oathbound-x'].permissions.slice(1).map((rule) => rule.action);
+  const change = async (next) => { answer = next; publish(); await settle(); };
+  await settle();
+  assert.deepEqual(actions(), []);
+
+  await change(async () => [{ name: 'context7' }]);
+  assert.deepEqual([actions(), reloads], [['context7_*'], 1]);
+  // The same servers in another state need no reload, and a failed read keeps the last known rules.
+  await change(async () => [{ name: 'context7', status: { status: 'connected' } }]);
+  await change(async () => { throw new Error('boom'); });
+  await change(async () => { throw new Error('boom'); });
+  assert.deepEqual([actions(), reloads], [['context7_*'], 1]);
+  assert.equal(subject.errors.filter((message) => /could not be listed/.test(message)).length, 1);
+  await change(async () => [{ name: 'playwright' }]);
+  assert.deepEqual([actions(), reloads], [['playwright_*'], 2]);
+
+  // A change that arrives during a read is read again afterwards.
+  let release;
+  await change(() => new Promise((resolve) => { release = () => resolve([]); }));
+  await change(async () => [{ name: 'late' }]);
+  release();
+  await settle();
+  assert.deepEqual(actions(), ['late_*']);
+
+  const before = calls;
+  subject.cleanup();
+  assert.equal(seen.aborted, true);
+  await change(async () => []);
+  assert.deepEqual([actions(), calls], [['late_*'], before]);
+});
+
+test('an MCP list that is missing, fails or hangs does not stop the plugin', async (t) => {
+  const cases = [
+    [undefined, 0], [{}, 0], [{ list: async () => { throw new Error('boom'); } }, 1], [{ list: () => { throw new Error('boom'); } }, 1],
+    [{ list: async () => ({ data: 'x' }) }, 1], [{ list: () => new Promise(() => {}) }, 1],
+  ];
+  for (const [mcp, count] of cases) {
+    const { registered, errors } = await registeredAgents(t, {}, { 'oathbound-x': role() }, { context: { mcp } });
+    assert.equal(registered['oathbound-x'].permissions.length, 1);
+    assert.equal(errors.length, count);
+    if (count) assert.match(errors[0], /MCP servers could not be listed/);
+  }
+});
+
+test('state kept for calls that never finish is bounded', async () => {
+  const { BoundedMap } = await load('shared.js');
+  const map = new BoundedMap(2);
+  map.set('a', 1).set('b', 2).set('a', 3).set('c', 4);
+  assert.deepEqual([...map], [['b', 2], ['c', 4]]);
+
+  const { router: subject } = await router();
+  const events = Array.from({ length: 501 }, (_, index) => callEvent({ route: 'fast' }, `c${index}`));
+  for (const event of events) subject.before(event);
+  const parts = (event) => { const after = completed(event); subject.after(after); return after.result.content.length; };
+  assert.equal(parts(events[0]), 1);
+  assert.equal(parts(events[500]), 2);
+
+  const { createGuardNotice } = await load('guard.js');
+  const notice = createGuardNotice();
+  const held = Array.from({ length: 501 }, (_, index) => callEvent({}, 'c', { sessionID: `s${index}` }));
+  for (const event of held) notice.hold(event, 'warning');
+  const told = (event) => { const after = completed(event); notice.after(after); return after.result.content.length; };
+  assert.equal(told(held[0]), 1);
+  assert.equal(told(held[500]), 2);
 });

@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { appendText, BoundedMap, callKey } from './shared.js';
 
 /**
  * Runs `oathbound-hook plugin-agent-guard` with a Claude-shaped PreToolUse payload.
@@ -42,4 +43,29 @@ export function runGuard(binary, payload, { timeoutMs = 5000, env = process.env,
     });
     child.stdin.end(JSON.stringify(payload));
   });
+}
+
+/**
+ * Tells the agent, once per session, that a call ran without the guard, since `console.error` is usually invisible.
+ *
+ * - `hold(event, warning)`: called from `execute.before` for a call that goes ahead unchecked.
+ * - `after`: for `execute.after`; appends the warning to the first completed result of the session that has one.
+ */
+export function createGuardNotice() {
+  const held = new BoundedMap();
+  const told = new BoundedMap();
+  return {
+    hold(event, warning) {
+      if (!told.has(event.sessionID)) held.set(callKey(event), warning);
+    },
+    after(event) {
+      const key = callKey(event);
+      const warning = held.get(key);
+      if (warning === undefined) return;
+      held.delete(key);
+      if (event.status !== 'completed' || told.has(event.sessionID)) return;
+      told.set(event.sessionID, true);
+      appendText(event, `${warning} This is reported once per session; later calls may be unchecked too.`);
+    },
+  };
 }

@@ -18,6 +18,11 @@
 - The destructive guard now blocks `git rm` and `git worktree remove` for the roles it covers; it previously let both through.
 - The hooks now ignore the RTK prefix in all its forms, so a command gets the same decision with or without it. Previously `rtk run`, `rtk bypass`, `rtk err`, `rtk test`, `rtk summary`, RTK options and `rtk.exe` hid the command from the destructive guard, and the prefix could hide a repeated call from the loop guard.
 - The destructive guard now recognizes programs written with a path, quotes or an extension, such as `git.exe push`, `/bin/rm` or `npm.cmd publish`, and Git subcommands behind any global option, such as `git --git-dir=x push` or `git -P push`.
+- In OpenCode, `shell` is now refused for `assayer`, `sentinel` and `witness` when the native guard cannot run. Other unchecked calls still go ahead, and the first one in a session carries a warning ([usage](docs/opencode/README.md#when-the-guard-cannot-run)).
+- In OpenCode, `grep` of every Oathbound role no longer shows matches from secret files or `.git`. A rule denying `read` of `.env` did not cover `grep`. The list of secret files now includes private keys, `.netrc`, `.pypirc`, `credentials.json`, Terraform state and `appsettings.<environment>.json` ([usage](docs/opencode/README.md#file-access)).
+- In OpenCode, `breaker` is confined to the opened folder and kept away from secret files, as `scholar` already was.
+- Adds the `tools` option to the OpenCode plugin, which gives a role MCP tools such as `context7_*`. Roles no longer receive the instructions of MCP servers they cannot use ([usage](docs/opencode/README.md#mcp-tools)).
+- The OpenCode plugin keeps working when one agent, skill or model setting is invalid, subscribes to events again after a failure, and no longer keeps state for calls that never finish.
 
 ## [0.50.0-alpha.106] - 2026-12-29
 
@@ -26,7 +31,7 @@
 - Adds an on-by-default loop guard to the Claude Code plugin: after three identical calls with the same result (times ignored), an `oathbound:*` subagent is refused the fourth. It adds a hook process before and after each tool call, and keeps only hashes in the plugin data folder ([ADR-0033](docs/adr/0033-claude-code-subagent-loop-guard.md)).
 - Adds an experimental OpenCode plugin with namespaced `oathbound-<role>` agents, skills and the native guard. It is opt-in: install it with `--runner opencode`, which `all` does not include ([ADR-0029](docs/adr/0029-opencode-plugin-port.md)).
 - Adds named model routes to the OpenCode plugin: the `routes` option gives the `subagent` tool an optional `route` field that selects the requested model per delegation ([usage](docs/opencode/README.md#model-routes)).
-- Adds the read-only `oathbound_page` tool to the OpenCode plugin so `oathbound-scholar` can read public https pages in parts, under your `webfetch` permission rules, with 40 calls and 8,000 URL characters per session. Its `read`, `grep` and `glob` are limited to the folder opened in OpenCode ([file access](docs/opencode/README.md#scholar-file-access), [usage](docs/opencode/README.md#web-pages), [ADR-0030](docs/adr/0030-opencode-read-only-page-tool.md)).
+- Adds the read-only `oathbound_page` tool to the OpenCode plugin so `oathbound-scholar` can read public https pages in parts, under your `webfetch` permission rules, with 40 calls and 8,000 URL characters per session. Its `read`, `grep` and `glob` are limited to the folder opened in OpenCode ([file access](docs/opencode/README.md#file-access), [usage](docs/opencode/README.md#web-pages), [ADR-0030](docs/adr/0030-opencode-read-only-page-tool.md)).
 - In OpenCode, `oathbound-scholar` can no longer `read` or `grep` `.env`, `.env.*`, `.npmrc`, `.envrc`, `.dev.vars` or `.dev.vars.*` files (except example, sample and template variants of `.env` and `.dev.vars`), and can no longer `read`, `grep` or `glob` `.git`. Credentials under any other file name stay readable.
 - In OpenCode, tools that a role does not use, including user-configured MCP tools, are no longer offered to the Oathbound roles.
 - In OpenCode, `assayer` returns `VERIFY` questions about external APIs and `oathkeeper` sends them to `scholar`.

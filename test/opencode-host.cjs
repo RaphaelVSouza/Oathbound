@@ -23,12 +23,13 @@ function tmp(t) {
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
-// A host with a manual clock and a manual interval: nothing here waits for real time.
+// A host with a manual clock and manual timers: nothing here waits for real time.
 function host({ sessions = {}, contexts = {}, models = [] } = {}) {
   const clock = { at: T0 };
   const sent = [];
   const logged = [];
   const intervals = new Set();
+  const timeouts = new Set();
   const ctx = {
     location: { directory: DIR },
     session: {
@@ -43,14 +44,47 @@ function host({ sessions = {}, contexts = {}, models = [] } = {}) {
     event: { subscribe: async function* () {} },
   };
   return {
-    ctx, clock, sent, logged, sessions, contexts, intervals,
+    ctx, clock, sent, logged, sessions, contexts, intervals, timeouts,
+    // Fires every pending timeout once.
+    elapse: () => { for (const handle of [...timeouts]) { timeouts.delete(handle); handle.callback(); } },
     log: (entry) => logged.push(entry),
     now: () => clock.at,
     timers: {
       setInterval: (callback) => { const handle = { callback }; intervals.add(handle); return handle; },
       clearInterval: (handle) => intervals.delete(handle),
+      setTimeout: (callback, ms) => { const handle = { callback, ms }; timeouts.add(handle); return handle; },
+      clearTimeout: (handle) => timeouts.delete(handle),
     },
   };
+}
+
+// Replaces the host's event stream with ones the test drives; returns them in subscription order. Abort ends a stream with an error.
+function eventStreams(ctx) {
+  const opened = [];
+  ctx.event.subscribe = ({ signal, types }) => {
+    const queue = [];
+    let wake = () => {};
+    const put = (next) => { queue.push(next); wake(); };
+    const stream = {
+      signal,
+      types,
+      push: (event) => put({ event }),
+      end: () => put({ end: true }),
+      fail: (error = new Error('stream broke')) => put({ error }),
+    };
+    signal.addEventListener('abort', () => stream.fail(new Error('aborted')), { once: true });
+    opened.push(stream);
+    return (async function* () {
+      for (;;) {
+        while (!queue.length) await new Promise((resolve) => { wake = resolve; });
+        const next = queue.shift();
+        if (next.error) throw next.error;
+        if (next.end) return;
+        yield next.event;
+      }
+    })();
+  };
+  return opened;
 }
 
 // Runs the built plugin's setup and its cleanup; returns the hooks it registered.
@@ -87,4 +121,4 @@ function added(before, after) {
   return rest;
 }
 
-module.exports = { DIR, T0, added, host, load, needsBinary, pluginSetup, settle, tmp };
+module.exports = { DIR, T0, added, eventStreams, host, load, needsBinary, pluginSetup, settle, tmp };

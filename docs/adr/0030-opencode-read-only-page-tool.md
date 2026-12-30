@@ -32,8 +32,9 @@ OpenCode 2.7.0 has no standalone `webfetch` tool. Page fetching exists only as `
 We will add `oathbound_page`, a tool that sends one GET for a public https page and returns a bounded part of it as text, marked as untrusted data.
 
 - Only `oathbound-scholar` can use it. It is registered under the `webfetch` permission, so the user's `webfetch` rules apply.
-- That role's `read`, `grep` and `glob` only reach the folder opened in OpenCode (`ctx.location.directory`), checked as written and after following links. When that cannot be established, the call is refused. Network (UNC) paths, `skill://` and `machine:` addresses, `~` and outward file patterns are refused too. A user's allow rule, including `external_directory`, does not widen this.
-- The plugin keeps `.env`, `.env.*`, `.npmrc`, `.envrc`, `.dev.vars` and `.dev.vars.*` (except the `.example`, `.sample` and `.template` variants of `.env` and `.dev.vars`) out of that role's `read` and `grep`, and refuses `read`, `grep` and `glob` at or under `.git`. Credentials under any other file name stay readable.
+- The `read`, `grep` and `glob` of `oathbound-scholar` and `oathbound-breaker`, the two roles that read untrusted pages, only reach the folder opened in OpenCode (`ctx.location.directory`), checked as written and after following links. When that cannot be established, the call is refused. Network (UNC) paths, `skill://` and `machine:` addresses, `~` and outward file patterns are refused too. A user's allow rule, including `external_directory`, does not widen this.
+- The plugin keeps files that usually hold secrets, recognized by name ([list](../opencode/README.md#file-access)), out of the `read` and `grep` of those two roles, and refuses their `read`, `grep` and `glob` at or under `.git`.
+- For every other Oathbound role it filters only `grep`. OpenCode checks `grep` permission against the search pattern, so a user rule that denies `read` of `.env` does not stop `grep` from printing it. Their `read` stays under the user's rules.
 - Each scholar session gets 40 page calls and 8,000 URL characters, counting failed, refused and cached calls. A new scholar session, a plugin reload or a restart starts a new count.
 - Tools that no role uses are hidden from the Oathbound roles by static `deny` rules. A per-request filter also offers each role only the tools on its allowlist, whatever the user's rules allow, and offers the page tool to no other agent.
 - `oathbound-assayer` gets no web search or page tool. It returns `VERIFY` questions about external APIs, without project code or names, and `oathkeeper` sends them to `oathbound-scholar`.
@@ -48,9 +49,11 @@ We will add `oathbound_page`, a tool that sends one GET for a public https page 
 - **Bad:** page URLs can still carry data out, up to the session budget, and `websearch` queries are free text with no quota or content check. _Mitigation:_ `webfetch` rules apply to every URL visited (path rules can be bypassed with percent-encoding, so only whole-host rules are reliable), and the role is told never to put project code, names or paths in a URL or a search.
 - **Bad:** files above the opened folder, such as a hoisted `node_modules` when OpenCode is opened in a repository subfolder, are unreachable. If a drive root or the home directory is opened, that whole tree is the boundary.
 - **Bad:** the secret guard goes by name. Credentials under any other file name, including copies of the listed files, stay readable.
-- **Bad:** the secret guard and the project boundary cover only `oathbound-scholar`. Neither covers hard links inside the project or a link swapped between the check and the read.
-- **Bad:** some OpenCode behaviour is outside the plugin's control ([usage](../opencode/README.md#scholar-file-access)).
-- **Neutral:** MCP tools configured by the user are not offered to Oathbound roles, unless a role's own list names them.
+- **Bad:** `shell` is not checked for secret files, and agents that are not Oathbound roles are not covered at all.
+- **Bad:** filtered matches are dropped without a message at run time. _Mitigation:_ each role's prompt says that `grep` never shows them.
+- **Bad:** neither the secret guard nor the project boundary covers hard links inside the project or a link swapped between the check and the read.
+- **Bad:** some OpenCode behaviour is outside the plugin's control ([usage](../opencode/README.md#file-access)).
+- **Neutral:** MCP tools configured by the user are not offered to Oathbound roles, unless a role's own list or the `tools` option names them.
 
 ### Confirmation
 

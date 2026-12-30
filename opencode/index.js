@@ -1,8 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runGuard } from './guard.js';
+import { createGuardNotice, runGuard } from './guard.js';
+import { appendText, BoundedMap, callKey, isPlainObject, NOT_A_PATH } from './shared.js';
+import { addExtraTools, createMcpPatterns, extraToolsNote, isAllowed, mcpDenyRules } from './tool-access.js';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const GUARDED = { shell: 'Bash', read: 'Read' };
@@ -14,32 +16,39 @@ function body(markdown) {
 // The build writes every frontmatter value except `mode` as JSON.
 function readAgent(file) {
   const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+  const frontmatter = /^---\n([\s\S]*?)\n---\n/.exec(text);
+  if (!frontmatter) throw new Error('missing frontmatter');
   const fields = {};
-  for (const line of text.match(/^---\n([\s\S]*?)\n---\n/)[1].split('\n')) {
+  for (const line of frontmatter[1].split('\n')) {
     const at = line.indexOf(': ');
     const key = line.slice(0, at);
     const value = line.slice(at + 2);
     fields[key] = key === 'mode' ? value : JSON.parse(value);
   }
+  if (!Array.isArray(fields.permissions)) throw new Error('missing permissions');
   return { ...fields, system: body(text) };
 }
 
 /** Parses `provider/model[#variant]`; throws on any other shape. */
 export function parseModel(reference) {
-  const match = /^([^/#]+)\/([^#]+)(?:#([^#]+))?$/.exec(String(reference));
-  if (!match) throw new Error(`Oathbound: invalid model "${reference}", expected provider/model[#variant].`);
+  const match = typeof reference === 'string' && /^([^/#]+)\/([^#]+)(?:#([^#]+))?$/.exec(reference);
+  if (!match) throw new Error(`Oathbound: invalid model ${JSON.stringify(reference)}, expected provider/model[#variant].`);
   return { providerID: match[1], id: match[2], ...(match[3] ? { variant: match[3] } : {}) };
 }
 
-function isAllowed(tools, tool) {
-  return tools.some((pattern) => pattern.endsWith('*') ? tool.startsWith(pattern.slice(0, -1)) : tool === pattern);
+// Where a shell call runs. Home and `machine:` forms are left for OpenCode to interpret.
+function shellDirectory(workdir, directory) {
+  if (typeof workdir !== 'string' || workdir.trim() === '') return directory;
+  return NOT_A_PATH.test(workdir) ? workdir : resolve(directory ?? '.', workdir);
 }
 
 /**
  * Builds the handler for `ctx.tool.hook("execute.before")`. Calls from other agents pass through.
- * Rejects (which blocks the tool call) when the agent's tool allowlist or the native guard denies.
+ * Rejects (which blocks the tool call) when the agent's tool allowlist or the native guard denies, and when the guard
+ * could not check a `shell` call of a role whose policy has `failClosed`. Any other unchecked call goes ahead and is
+ * passed to `notice.hold` (see `createGuardNotice`).
  */
-export function createToolGuard({ agents, binary, directory, guard = runGuard, env = process.env, warn = console.error }) {
+export function createToolGuard({ agents, binary, directory, notice, guard = runGuard, env = process.env, warn = console.error }) {
   const guardEnv = { ...env, AGENT_AUDIT_DIR: env.AGENT_AUDIT_DIR || join(homedir(), '.oathbound', 'state') };
   return async (event) => {
     if (!Object.hasOwn(agents, event.agent)) return;
@@ -56,12 +65,17 @@ export function createToolGuard({ agents, binary, directory, guard = runGuard, e
       tool_use_id: event.id,
       agent_id: event.sessionID,
       agent_type: policy.guardType,
-      cwd: directory,
+      cwd: tool === 'shell' ? shellDirectory(input.workdir, directory) : directory,
       tool_name: GUARDED[tool],
       tool_input: tool === 'read' ? { file_path: input.path, offset: input.offset, limit: input.limit } : { command: input.command },
     }, { env: guardEnv });
     if (result.warning) warn(result.warning);
     if (result.deny) throw new Error(result.deny);
+    if (!result.warning) return;
+    if (policy.failClosed && tool === 'shell') {
+      throw new Error(`${result.warning} ${event.agent} may not run unchecked shell commands, so the call was refused. Do not retry; report this blocker.`);
+    }
+    notice?.hold(event, result.warning);
   };
 }
 
@@ -77,12 +91,6 @@ export function createToolFilter({ agents, ownTools }) {
       if (policy ? !isAllowed(policy.tools, name === 'bash' ? 'shell' : name) : ownTools.includes(name)) delete event.tools[name];
     }
   };
-}
-
-function isPlainObject(value) {
-  if (value === null || typeof value !== 'object') return false;
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
 }
 
 function readRoutes(routes) {
@@ -125,8 +133,7 @@ export function createRouter({ routes, warn = console.error }) {
     'Choose `route` per delegation by task difficulty; omit it for the agent\'s default model (follow-ups keep theirs).',
     ...Array.from(table, ([name, route]) => `- ${name}: ${route.use}`),
   ].join('\n');
-  const chosen = new Map();
-  const callKey = (event) => `${event.sessionID}/${event.messageID}/${event.id}`;
+  const chosen = new BoundedMap();
   let applied;
   let warned = false;
   const inactive = (reason) => {
@@ -178,21 +185,60 @@ export function createRouter({ routes, warn = console.error }) {
       if (route === undefined) return;
       chosen.delete(key);
       if (event.status !== 'completed') return;
-      const { content } = event.result;
-      const parts = typeof content === 'string' ? [{ type: 'text', text: content }] : content ?? [];
-      const text = `Route "${route}": requested model ${table.get(route).model}.`;
-      event.result = { ...event.result, content: [...parts, { type: 'text', text }] };
+      appendText(event, `Route "${route}": requested model ${table.get(route).model}.`);
     },
   };
 }
 
-// Runs until the plugin is unloaded. A failure only leaves deleted sessions counted.
-async function forgetDeletedSessions(ctx, budget, signal) {
-  try {
-    for await (const event of ctx.event.subscribe({ types: ['session.deleted'], signal })) budget.forget(event.data?.sessionID);
-  } catch (error) {
-    if (!signal.aborted) console.error(`Oathbound: session deletions cannot be followed (${error?.message ?? error}).`);
+// Reads what the transforms need beforehand, since they are synchronous and replayed. A bad entry costs only itself.
+function loadEach(entries, kind, read) {
+  const loaded = [];
+  for (const [id, entry] of entries) {
+    try {
+      loaded.push([id, read(id, entry)]);
+    } catch (error) {
+      console.error(`Oathbound: the ${kind} ${id} could not be loaded (${error?.message ?? error}).`);
+    }
   }
+  return loaded;
+}
+
+// An exception escaping a transform makes OpenCode disable the whole plugin, guard included.
+function registerEach(loaded, kind, register) {
+  const reported = new Set();
+  return (editor) => {
+    for (const [id, entry] of loaded) {
+      try {
+        register(editor, id, entry);
+      } catch (error) {
+        if (!reported.has(id)) console.error(`Oathbound: the ${kind} ${id} could not be registered (${error?.message ?? error}).`);
+        reported.add(id);
+      }
+    }
+  };
+}
+
+// Returns a lookup of the model configured for an agent, by its ID or else its tier. Each bad reference is reported once.
+function readModels(option) {
+  if (option === undefined) return () => undefined;
+  if (!isPlainObject(option)) {
+    console.error('Oathbound: "models" must be an object of agent ID or tier -> provider/model[#variant]. It is ignored.');
+    return () => undefined;
+  }
+  const parsed = new Map();
+  return (id, tier) => {
+    const key = [id, tier].find((name) => Object.hasOwn(option, name) && (option[name] ?? undefined) !== undefined);
+    if (key === undefined || option[key] === '') return undefined;
+    if (!parsed.has(key)) {
+      parsed.set(key, undefined);
+      try {
+        parsed.set(key, parseModel(option[key]));
+      } catch (error) {
+        console.error(`${error.message} "models.${key}" is ignored.`);
+      }
+    }
+    return parsed.get(key);
+  };
 }
 
 // The monitor and the context rules are optional, and a failure in one costs only that one.
@@ -235,48 +281,74 @@ export default {
   id: 'oathbound',
   async setup(ctx) {
     const policy = JSON.parse(readFileSync(join(root, 'policy.json'), 'utf8'));
+    const agents = addExtraTools(policy.agents, ctx.options?.tools, console.error);
+    const idsWith = (flag) => Object.keys(agents).filter((id) => agents[id][flag]).join(', ');
     const binary = join(root, 'native', 'bin', policy.binary);
-    if (!existsSync(binary)) console.error(`Oathbound guard binary missing: ${binary}. Shell and read calls will not be checked.`);
+    if (!existsSync(binary)) {
+      const refused = idsWith('failClosed');
+      console.error(`Oathbound guard binary missing: ${binary}. ${refused ? `Shell calls of ${refused} are refused. Other shell` : 'Shell'} and read calls of Oathbound agents run unchecked.`);
+    }
 
     // Before the tool guard, so that a path it refuses never reaches the file system.
     try {
       const { createSecretGuard } = await import('./secrets.js');
-      const secrets = createSecretGuard({ directory: ctx.location?.directory });
+      const secrets = createSecretGuard({ agents, directory: ctx.location?.directory });
       await ctx.tool.hook('execute.before', secrets.before);
       await ctx.tool.hook('execute.after', secrets.after);
     } catch (error) {
-      console.error(`Oathbound: the secret guard could not be set up (${error?.message ?? error}). oathbound-scholar cannot read, grep or glob.`);
+      console.error(`Oathbound: the secret guard could not be set up (${error?.message ?? error}). Oathbound agents cannot grep, and these cannot read or glob either: ${idsWith('confined') || 'none'}.`);
       await ctx.tool.hook('execute.before', (event) => {
-        if (event.agent !== 'oathbound-scholar' || !['read', 'grep', 'glob'].includes(event.tool)) return;
-        throw new Error('Oathbound: file access cannot be checked, so read, grep and glob are not available.');
+        if (!Object.hasOwn(agents, event.agent)) return;
+        const lost = agents[event.agent].confined ? ['read', 'grep', 'glob'] : ['grep'];
+        if (lost.includes(event.tool)) throw new Error(`Oathbound: file access cannot be checked, so this role has no ${lost.join(', ')}. Do not retry.`);
       });
     }
-    await ctx.tool.hook('execute.before', createToolGuard({ agents: policy.agents, binary, directory: ctx.location?.directory }));
+    const notice = createGuardNotice();
+    await ctx.tool.hook('execute.before', createToolGuard({ agents, binary, directory: ctx.location?.directory, notice }));
+    try {
+      await ctx.tool.hook('execute.after', notice.after);
+    } catch (error) {
+      console.error(`Oathbound: the notice about unchecked calls could not be set up (${error?.message ?? error}).`);
+    }
 
-    const models = ctx.options?.models ?? {};
-    await ctx.agent.transform((editor) => {
-      for (const [id, entry] of Object.entries(policy.agents)) {
-        // An agent the user already defined under this ID is left untouched.
-        if (editor.get(id)?.system) continue;
-        const source = readAgent(join(root, 'agents', `${id}.md`));
-        const model = models[id] ?? models[entry.tier];
-        editor.update(id, (agent) => {
-          agent.description = source.description;
-          agent.mode = source.mode;
-          agent.system = source.system;
-          if (model && !agent.model) agent.model = parseModel(model);
-          agent.permissions.push(...source.permissions);
-        });
-      }
+    const modelFor = readModels(ctx.options?.models);
+    let registered = false;
+    const mcp = createMcpPatterns(ctx, {
+      warn: console.error,
+      onChange: async () => { if (registered) await ctx.agent.reload(); },
     });
+    await mcp.refresh();
+    const loadedAgents = loadEach(Object.entries(agents), 'agent', (id, entry) => {
+      const source = readAgent(join(root, 'agents', `${id}.md`));
+      const note = extraToolsNote(entry);
+      return {
+        ...source,
+        system: note ? `${source.system}\n\n${note}` : source.system,
+        tools: entry.tools,
+        model: modelFor(id, entry.tier),
+      };
+    });
+    await ctx.agent.transform(registerEach(loadedAgents, 'agent', (editor, id, source) => {
+      // An agent the user already defined under this ID is left untouched.
+      if (editor.get(id)?.system) return;
+      editor.update(id, (agent) => {
+        agent.description = source.description;
+        agent.mode = source.mode;
+        agent.system = source.system;
+        if (source.model && !agent.model) agent.model = { ...source.model };
+        // Read on every replay, since the MCP servers can change.
+        agent.permissions.push(...source.permissions.map((rule) => ({ ...rule })), ...mcpDenyRules(source.tools, mcp.patterns()));
+      });
+    }));
+    registered = true;
 
-    await ctx.skill.transform((editor) => {
-      for (const skill of policy.skills) {
-        if (editor.get(skill.id)) continue;
-        const path = join(root, 'skills', skill.id, 'SKILL.md');
-        editor.add({ ...skill, path, content: body(readFileSync(path, 'utf8')) });
-      }
+    const loadedSkills = loadEach(policy.skills.map((skill) => [skill.id, skill]), 'skill', (id, skill) => {
+      const path = join(root, 'skills', id, 'SKILL.md');
+      return { ...skill, path, content: body(readFileSync(path, 'utf8')) };
     });
+    await ctx.skill.transform(registerEach(loadedSkills, 'skill', (editor, id, skill) => {
+      if (!editor.get(id)) editor.add({ ...skill });
+    }));
 
     const disposers = [];
     const cleanup = () => {
@@ -289,14 +361,36 @@ export default {
       }
     };
 
+    // A failure only leaves the deny rules as they are; the guard and the tool filter do not depend on them.
+    try {
+      const { follow } = await import('./events.js');
+      const controller = new AbortController();
+      disposers.push(() => controller.abort());
+      const report = (error) => console.error(`Oathbound: MCP server changes cannot be followed (${error?.message ?? error}).`);
+      const refresh = () => {
+        if (controller.signal.aborted) return;
+        mcp.refresh().catch((error) => { if (!controller.signal.aborted) report(error); });
+      };
+      if (typeof ctx.mcp?.list === 'function') follow(ctx, { signal: controller.signal, types: ['mcp.status.changed'], handle: refresh, onGap: refresh, report });
+    } catch (error) {
+      console.error(`Oathbound: MCP server changes could not be followed (${error?.message ?? error}).`);
+    }
+
     // The page tool, the tool filter, the agent rules and routes go last, so that no failure in them can cost the guard, agents or skills.
     try {
       const { createBudget, createPageTool } = await import('./page.js');
+      const { follow } = await import('./events.js');
       const budget = createBudget();
       const tool = createPageTool({ permission: ctx.permission, budget });
       const controller = new AbortController();
       disposers.push(() => controller.abort());
-      forgetDeletedSessions(ctx, budget, controller.signal);
+      // Runs until the plugin is unloaded. A failure only leaves deleted sessions counted.
+      follow(ctx, {
+        signal: controller.signal,
+        types: ['session.deleted'],
+        handle: (event) => budget.forget(event.data?.sessionID),
+        report: (error) => console.error(`Oathbound: session deletions cannot be followed (${error?.message ?? error}).`),
+      });
       await ctx.tool.transform((editor) => {
         // An exception escaping a transform makes OpenCode disable the whole plugin.
         try {
@@ -309,7 +403,7 @@ export default {
       console.error(`Oathbound: the page tool could not be set up (${error?.message ?? error}).`);
     }
 
-    const filter = createToolFilter({ agents: policy.agents, ownTools: ['oathbound_page'] });
+    const filter = createToolFilter({ agents, ownTools: ['oathbound_page'] });
     const filterTools = (event) => {
       // A throwing hook would fail the model request.
       try {

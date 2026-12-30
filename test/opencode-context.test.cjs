@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { convertAgent } = require('../tools/opencode-package.cjs');
-const { T0, added, host, load, needsBinary, pluginSetup, settle } = require('./opencode-host.cjs');
+const { T0, added, eventStreams, host, load, needsBinary, pluginSetup, settle } = require('./opencode-host.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -236,4 +236,119 @@ test('a step hook that fails to register costs neither the follow-up check nor t
   const off = await register({ monitor: false, contextRules: false });
   const on = await register({ monitor: false }, { sessionHook });
   assert.deepEqual(added(off, on), ['tool.execute.before']);
+});
+
+const settingsOf = async () => (await load('context.js')).readContextSettings({}, () => {});
+const started = (model = 'm') => ({ type: 'session.step.started', data: { sessionID: 'child', agent: 'oathbound-smith', model: { providerID: 'p', id: model } } });
+const ended = () => ({ type: 'session.step.ended', data: { sessionID: 'child', tokens: assistant(1_000).tokens } });
+
+test('a failed session read is retried on the next step, also after the entry was copied', async () => {
+  const { createContextRules } = await load('context.js');
+  const h = host({ sessions: { child: CHILD } });
+  const get = h.ctx.session.get;
+  const reads = [];
+  h.ctx.session.get = (input) => new Promise((resolve, reject) => reads.push({ fail: () => reject(new Error('boom')), answer: () => resolve(get(input)) }));
+  const warnings = [];
+  const context = createContextRules({ ctx: h.ctx, options: await settingsOf(), log: h.log, warn: (text) => warnings.push(text) });
+  context.handle(started());
+  context.handle(ended());
+  context.handle(started());
+  reads[0].fail();
+  await settle();
+  assert.equal(warnings.length, 1);
+  context.handle(ended());
+  assert.equal(reads.length, 2);
+  reads[1].answer();
+  await settle();
+  assert.deepEqual(h.logged.map((e) => e.kind), ['step']);
+});
+
+// A child above 60% of a 100k window: a notice shows that the model was found in the list.
+async function listing(list) {
+  const r = await rules({ messages: [assistant(60_000)] });
+  let calls = 0;
+  r.ctx.model.list = async () => list(++calls);
+  return { ...r, calls: () => calls };
+}
+
+test('the model list is read again for a missing model at most once every 5 minutes', async () => {
+  const r = await listing(() => ({ data: [] }));
+  await r.step();
+  r.clock.at += 299_999;
+  await r.step();
+  assert.equal(r.calls(), 1);
+  r.clock.at += 1;
+  await r.step();
+  assert.equal(r.calls(), 2);
+});
+
+test('concurrent steps share one model list read', async () => {
+  let answer;
+  const r = await listing(() => new Promise((resolve) => { answer = resolve; }));
+  const steps = [r.step(), r.step()];
+  await settle();
+  assert.equal(r.calls(), 1);
+  answer({ data: [model(100_000)] });
+  assert.deepEqual((await Promise.all(steps)).map((notices) => notices.length), [1, 1]);
+});
+
+test('a failed model list read keeps the earlier list', async () => {
+  const r = await listing((call) => {
+    if (call > 1) throw new Error('boom');
+    return { data: [model(100_000)] };
+  });
+  assert.equal((await r.step()).length, 1);
+  r.contexts.child = [assistant(60_000, { model: { providerID: 'p', id: 'other' } })];
+  r.clock.at += 300_000;
+  assert.deepEqual(await r.step(), []);
+  assert.equal(r.calls(), 2);
+  r.contexts.child = [assistant(60_000)];
+  assert.equal((await r.step()).length, 1);
+});
+
+test('a model list read that never answers holds neither later steps nor later refreshes', async () => {
+  const { createContextRules } = await load('context.js');
+  const h = host({ sessions: { child: CHILD }, contexts: { child: [assistant(150_000)] } });
+  let calls = 0;
+  h.ctx.model.list = () => (++calls === 1 ? new Promise(() => {}) : Promise.resolve({ data: [] }));
+  const context = createContextRules({ ctx: h.ctx, options: await settingsOf(), now: h.now, timers: h.timers, warn: () => {} });
+  const step = () => { const event = { sessionID: 'child', messages: [] }; return { event, done: context.step(event) }; };
+  const first = step();
+  await settle();
+  h.elapse();
+  await first.done;
+  const second = step();
+  await settle();
+  assert.equal(second.event.messages.length, 1);
+  assert.equal(calls, 1);
+  h.clock.at += 300_000;
+  await step().done;
+  assert.equal(calls, 2);
+});
+
+test('the context rules keep following events after a failure and forget steps started before the gap', async () => {
+  const { createContextRules } = await load('context.js');
+  const h = host({ sessions: { child: CHILD } });
+  const streams = eventStreams(h.ctx);
+  const warnings = [];
+  const context = createContextRules({ ctx: h.ctx, options: await settingsOf(), log: h.log, timers: h.timers, warn: (text) => warnings.push(text) });
+  const stop = context.listen();
+  streams[0].push(started('before-gap'));
+  streams[0].fail();
+  await settle();
+  h.elapse();
+  await settle();
+  assert.equal(streams.length, 2);
+  streams[1].push(ended());
+  await settle();
+  assert.deepEqual(h.logged, []);
+  streams[1].push(started());
+  streams[1].push(ended());
+  await settle();
+  assert.deepEqual(h.logged.map((e) => e.model), ['p/m']);
+  stop();
+  await settle();
+  assert.equal(streams[1].signal.aborted, true);
+  assert.equal(h.timeouts.size, 0);
+  assert.deepEqual(warnings, ['Oathbound context rules: following events failed (stream broke).']);
 });

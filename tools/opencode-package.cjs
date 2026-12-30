@@ -26,6 +26,10 @@ const DENIABLE_ACTIONS = ['read', 'glob', 'grep', 'edit', 'shell', 'webfetch', '
 // overrides these.
 const UNUSED_TOOLS = ['automation_*', 'opencode_*', 'machine_*', 'browser', 'browser_*', 'classify', 'cancel', 'cd', 'handoff', 'todowrite', 'generate_video'];
 
+// Every tool the plugin option `tools` must not give a role: it is for MCP tools only. The build writes the list into
+// each policy, because the built plugin cannot load this file. `bash` is another name of `shell`.
+const RESERVED_TOOLS = [...new Set([...Object.values(TOOL_MAP).flat(), ...DENIABLE_ACTIONS, ...UNUSED_TOOLS, 'bash'])];
+
 // How the prompt explains each tool, keyed by a tool of the role. OpenCode sends the full schemas itself,
 // so this only covers the names used in the Claude text and the arguments that matter most.
 const TOOL_NOTES = {
@@ -49,6 +53,8 @@ function hostNote(tools) {
   return [
     `Host: OpenCode. Your tools, by the Claude Code names used below: ${notes.join('; ')}.`,
     `Not available to this role: ${[...absent, 'subagents'].join(', ')}. Other tools are refused.`,
+    // The plugin drops these matches without a word at run time, so the role has to know beforehand.
+    ...(tools.includes('grep') ? ['`grep` never shows matches from credential files (.env, keys, tfstate, appsettings.<environment>.json and similar) or .git, so an empty result there proves nothing.'] : []),
     ...(tools.includes('shell') ? ['RTK output filtering is only present if the user installed it.'] : []),
   ].join(' ');
 }
@@ -62,9 +68,11 @@ const HANDOFF = [
   '`HANDOFF`, then done (with evidence), remaining, failed approaches, checks run since the last edit, and changed files.',
 ];
 
-// Role text that applies to OpenCode only. `replace` entries must match the Claude agent body exactly.
+// Role settings that apply to OpenCode only. `replace` entries must match the Claude agent body exactly.
+// `confined` makes the plugin keep `read`, `grep` and `glob` inside the open project and off secret files.
 const ROLE_TEXT = {
   scholar: {
+    confined: true,
     // A second layer only: a user's allow rule overrides it, and the plugin enforces the boundary itself.
     deny: ['external_directory'],
     replace: [
@@ -85,7 +93,7 @@ const ROLE_TEXT = {
   },
   smith: { replace: [], append: HANDOFF },
   scribe: { replace: [], append: HANDOFF },
-  breaker: { replace: [], append: HANDOFF },
+  breaker: { confined: true, replace: [], append: HANDOFF },
   sentinel: { replace: [], append: HANDOFF },
   witness: { replace: [], append: HANDOFF },
   assayer: {
@@ -148,7 +156,8 @@ function inlineSkills(list, file, skillsDir) {
  * @param {string} raw Claude agent Markdown.
  * @param {string} file Name used in errors.
  * @param {string} [skillsDir] Source of the skills named in the agent's `skills` list, inlined into the prompt.
- * @returns {{id: string, markdown: string, policy: {guardType: string, tier: string, tools: string[]}}}
+ * @returns {{id: string, markdown: string, policy: {guardType: string, tier: string, tools: string[], reservedTools: string[],
+ *   confined?: true, failClosed?: true}}} `failClosed`: shell calls are refused when the native guard cannot check them.
  * @throws {Error} When frontmatter is missing, lists a tool without a mapping or a skill that does not exist.
  */
 function convertAgent(raw, file, skillsDir = path.join(__dirname, '..', 'skills')) {
@@ -181,7 +190,17 @@ function convertAgent(raw, file, skillsDir = path.join(__dirname, '..', 'skills'
     ...inlineSkills(fields.skills || '', file, skillsDir),
     '',
   ].join('\n');
-  return { id: `oathbound-${fields.name}`, markdown, policy: { guardType: `oathbound:${fields.name}`, tier: fields.model, tools } };
+  // The guard is what keeps the shell of a role without file editing from changing anything.
+  const failClosed = tools.includes('shell') && !['edit', 'write', 'patch'].some((tool) => tools.includes(tool));
+  const policy = {
+    guardType: `oathbound:${fields.name}`,
+    tier: fields.model,
+    tools,
+    reservedTools: RESERVED_TOOLS,
+    ...(role.confined ? { confined: true } : {}),
+    ...(failClosed ? { failClosed: true } : {}),
+  };
+  return { id: `oathbound-${fields.name}`, markdown, policy };
 }
 
 /** Lists the skills in a built package as OpenCode `Skill.Info` metadata (without path and content). */
