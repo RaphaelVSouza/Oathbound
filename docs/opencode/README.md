@@ -21,6 +21,24 @@ A global install writes `plugins/oathbound` under `OPENCODE_CONFIG_DIR`, `XDG_CO
 
 To build the package without installing it: `node tools/build-plugin.cjs opencode <new-directory>`.
 
+## Desktop panel
+
+The OpenCode package includes an experimental Oathbound panel for OpenCode Desktop (Rune). With the app's own server selected, open a session and choose **Oathbound** from its side panel's `+` menu, or enter `/oathbound`.
+
+**This session** tracks Oathbound subagents among the session's 100 most recently updated direct children. **This project** shows work across conversations in the current directory and workspace. It scans up to 300 recent sessions and shows up to 100 tasks, prioritizing those that need attention. When the panel reports a limit, counts cover the displayed tasks. Project cards show the parent conversation title when available.
+
+- **Needs attention:** Refused calls in a running task, handoffs, refused follow-ups, failed tasks, and interrupted tasks. The card shows the reason. The board layout also shows what to check.
+- **In progress:** Running or idle tasks. Running cards show when the current execution started.
+- **Finished:** Successful runs. The count stays visible while the lane is collapsed. Expand it to see cards labeled **Run completed**.
+
+**Show compact list** stacks the lanes vertically and keeps the task title, role, status or attention reason, and conversation action on each row. Narrow panels start in this layout. Use **Show board** for the full cards, including execution timestamps when available.
+
+Cards move automatically as sessions change. **Refresh** reloads the board manually. Use **Open conversation** on any card to inspect the subagent's work in Desktop.
+
+Attention flags come from in-memory incidents and reset when the server plugin reloads. The board works with disk logging disabled and displays session titles and metadata without message bodies or tool results.
+
+The panel targets contract `1.22` of the [experimental Desktop API](https://opencode.ai/docs/build/plugins/gui/) and requests `server-rpc` to read the session snapshot. Check **Settings > Extensions > Plugins** if it does not appear. The Desktop switch disables the panel without disabling server-side Oathbound rules.
+
 ## Permissions
 
 The plugin never edits your configuration. Your own rules still apply to the Oathbound agents. If they deny skills by default, allow the ones you want, for example:

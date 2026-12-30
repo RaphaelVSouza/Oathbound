@@ -145,8 +145,12 @@ function writeOpencodePackage(ctx, nativeBin, options) {
   const { out, sourceRoot, version, copy, write } = ctx;
   const { convertAgent, describeSkills } = require('./opencode-package.cjs');
   copySkillsForRunner('opencode', path.join(out, 'skills'), sourceRoot, options);
-  write('package.json', { name: 'oathbound', version, type: 'module', private: true, exports: { '.': './index.js' } });
+  write('package.json', {
+    name: 'oathbound', version, type: 'module', private: true,
+    exports: { '.': './index.js', './gui-experimental': './gui/plugin.toml' },
+  });
   for (const file of fs.readdirSync(path.join(sourceRoot, 'opencode')).filter((name) => name.endsWith('.js')).sort()) copy(`opencode/${file}`, file);
+  copy('opencode/gui', 'gui');
   const agents = {};
   const agentsSrc = path.join(sourceRoot, 'claude', 'agents');
   fs.mkdirSync(path.join(out, 'agents'));

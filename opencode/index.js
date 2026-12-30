@@ -289,22 +289,33 @@ export default {
       console.error(`Oathbound guard binary missing: ${binary}. ${refused ? `Shell calls of ${refused} are refused. Other shell` : 'Shell'} and read calls of Oathbound agents run unchecked.`);
     }
 
+    const disposers = [];
+    let recordDesktop;
+    const observeGuard = (guard) => async (event) => {
+      try {
+        await guard(event);
+      } catch (error) {
+        if (Object.hasOwn(agents, event.agent)) recordDesktop?.({ kind: 'guard-refused', session: event.sessionID });
+        throw error;
+      }
+    };
+
     // Before the tool guard, so that a path it refuses never reaches the file system.
     try {
       const { createSecretGuard } = await import('./secrets.js');
       const secrets = createSecretGuard({ agents, directory: ctx.location?.directory });
-      await ctx.tool.hook('execute.before', secrets.before);
+      await ctx.tool.hook('execute.before', observeGuard(secrets.before));
       await ctx.tool.hook('execute.after', secrets.after);
     } catch (error) {
       console.error(`Oathbound: the secret guard could not be set up (${error?.message ?? error}). Oathbound agents cannot grep, and these cannot read or glob either: ${idsWith('confined') || 'none'}.`);
-      await ctx.tool.hook('execute.before', (event) => {
+      await ctx.tool.hook('execute.before', observeGuard((event) => {
         if (!Object.hasOwn(agents, event.agent)) return;
         const lost = agents[event.agent].confined ? ['read', 'grep', 'glob'] : ['grep'];
         if (lost.includes(event.tool)) throw new Error(`Oathbound: file access cannot be checked, so this role has no ${lost.join(', ')}. Do not retry.`);
-      });
+      }));
     }
     const notice = createGuardNotice();
-    await ctx.tool.hook('execute.before', createToolGuard({ agents, binary, directory: ctx.location?.directory, notice }));
+    await ctx.tool.hook('execute.before', observeGuard(createToolGuard({ agents, binary, directory: ctx.location?.directory, notice })));
     try {
       await ctx.tool.hook('execute.after', notice.after);
     } catch (error) {
@@ -350,7 +361,6 @@ export default {
       if (!editor.get(id)) editor.add({ ...skill });
     }));
 
-    const disposers = [];
     const cleanup = () => {
       for (const dispose of disposers) {
         try {
@@ -360,6 +370,15 @@ export default {
         }
       }
     };
+
+    if (typeof ctx.rpc?.register === 'function') {
+      try {
+        const { setupDesktop } = await import('./desktop.js');
+        recordDesktop = await setupDesktop(ctx, disposers);
+      } catch {
+        console.error('Oathbound: the Desktop panel could not be set up.');
+      }
+    }
 
     // A failure only leaves the deny rules as they are; the guard and the tool filter do not depend on them.
     try {
@@ -422,7 +441,13 @@ export default {
     }
 
     let log;
-    const openLog = () => log ??= import('./agent-log.js').then(({ openAgentLog }) => openAgentLog(ctx.options));
+    const openLog = () => log ??= import('./agent-log.js').then(({ openAgentLog }) => {
+      const write = openAgentLog(ctx.options);
+      return (entry) => {
+        write(entry);
+        recordDesktop?.(entry);
+      };
+    });
     await setupMonitor(ctx, disposers, openLog);
     await setupContextRules(ctx, disposers, openLog);
 

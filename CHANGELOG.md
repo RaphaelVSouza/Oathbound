@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Adds a read-only Oathbound Kanban board for OpenCode Desktop, with session and project triage, a compact list for narrow panels, and one-click access to subagent conversations ([usage](docs/opencode/README.md#desktop-panel)).
 - In OpenCode, each Oathbound role's prompt now describes only the tools that role has and names what is unavailable, and a refused tool call lists the role's tools.
 - Fixes prompts that did not match their host: `Grep -n` in OpenCode roles, and page-opening instructions in the Antigravity `scholar`, which can only search. Tests now check that prompts name only tools the role has.
 - **Breaking:** the remaining Portuguese text and names are now English, without aliases ([ADR-0034](docs/adr/0034-english-names-without-aliases.md)). Reinstall Oathbound instead of upgrading over an old copy.

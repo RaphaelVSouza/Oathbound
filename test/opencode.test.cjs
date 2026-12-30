@@ -60,7 +60,14 @@ test('the opencode package is self-contained and keeps overrides out of other ho
   stageOpencodePackage(out, ROOT);
   const policy = JSON.parse(fs.readFileSync(path.join(out, 'policy.json'), 'utf8'));
   assert.equal(fs.existsSync(path.join(out, 'native', 'bin', policy.binary)), true);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(out, 'package.json'), 'utf8')).dependencies, undefined);
+  const manifest = JSON.parse(fs.readFileSync(path.join(out, 'package.json'), 'utf8'));
+  assert.equal(manifest.dependencies, undefined);
+  const gui = fs.readFileSync(path.join(out, manifest.exports['./gui-experimental']), 'utf8');
+  const entry = /^entry = "([^"]+)"$/m.exec(gui)[1];
+  assert.equal(fs.existsSync(path.join(out, 'gui', entry)), true);
+  assert.deepEqual(fs.readdirSync(path.join(out, 'gui', 'icons')).sort(), [
+    'assayer.svg', 'breaker.svg', 'logo.svg', 'scholar.svg', 'scout.svg', 'scribe.svg', 'sentinel.svg', 'smith.svg', 'witness.svg',
+  ]);
   assert.equal(Object.keys(policy.agents).length, 8);
   assert.equal(policy.skills.find((skill) => skill.id === 'grill-me').autoinvoke, false);
   assert.deepEqual(
