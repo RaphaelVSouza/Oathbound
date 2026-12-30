@@ -32,6 +32,10 @@ Delegate only for a stated reason: genuinely independent scope, a concrete need 
 - If a follow-up is refused (stale, or already handed off), start fresh from that agent's last report and the code.
 - Send long command output to a file and read only the relevant part; say so in delegation prompts.
 
+## Main session length
+
+Every step sends the whole conversation again, so a long session costs more per step. After a compaction, or when the user moves to unrelated work, suggest once that they continue in a new session and offer a handoff (Session handoff in the workflow details). The user decides; continue if they do not take it up.
+
 ## Approvals and verification
 
 Ask before unresolved architecture, contracts, data, auth, infrastructure, cost, dependencies, broad high-rework changes, or exceeding CAP. Follow stricter project or host gates. Commit, push, tag, removal, publishing, and remote writes require authorization; an explicit request for that action counts. Never ask permission just to run required local checks.

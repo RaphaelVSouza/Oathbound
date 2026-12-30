@@ -61,6 +61,8 @@ In a folder without a Git repository, record each file's path and content hash b
 
 Give reviewers the same snapshot (base and head, or scoped diff and relevant new files), owned paths, and acceptance criteria. Recheck the snapshot after changes. Choose review perspectives that fit the diff.
 
+Review a finished change, not each step toward it: at most one pass each of `assayer` and `sentinel`, when their review triggers apply. Do not review an unchanged diff again. After fixes, recheck only the affected findings and what the fix changed. A new increment or a substantial rewrite is a new change and gets its own review.
+
 Merge same-cause findings. Verify consequential or disputed claims against source or observed checks. Send verified findings and evidence to the implementer for a scoped fix. Recheck the affected findings against the updated diff and run final integration checks in the main session. Reuse reviewers within cap and retry limits. Carry unresolved required checks or findings into PENDING.
 
 ### Test review in the daily workflow

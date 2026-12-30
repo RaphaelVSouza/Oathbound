@@ -121,6 +121,16 @@ node tools/bench-hooks.cjs --runs=15 [--bin=<native-binary-path>]
 
 The default is 25 runs.
 
+## Token Usage (`usage-report.cjs`)
+
+Summarizes token use from the local OpenCode database: totals, share per role and model, the share spent in main-session steps above 100K context, and calls refused to Oathbound roles. It opens the database read-only, reads only the session tables and prints no titles or content. The weighted figure uses fixed ratios to compare token types; it is not a price.
+
+```sh
+node tools/usage-report.cjs [--days <n>] [--db <opencode.db>] [--json]
+```
+
+`--days` counts only steps and calls made in that window, including those of older sessions. Run it before and after a change to compare. Different tasks cost differently, so this does not show by itself that a change helped.
+
 ## Plugin Packages (`build-plugin.cjs`)
 
 Create the parent directory and run `node tools/build-plugin.cjs <claude|agy|codex|opencode> <destination> [--exclude-skills <list>] [--include-skills <list>] [--keep-redundant-skills] [--home <dir>]`. The destination must be new and inside the repository. The generator does not overwrite existing files, applies [skill-conflicts.json](skill-conflicts.json) and optional `~/.oathbound/install-config.json` filtering, and injects the version from `VERSION` into generated manifests. Validate with `claude plugin validate <destination>` or `agy plugin validate <destination>`, as appropriate.

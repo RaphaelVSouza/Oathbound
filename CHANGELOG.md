@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Adds `tools/usage-report.cjs`, which summarizes OpenCode token use per role and model ([usage](tools/README.md#token-usage-usage-reportcjs)).
+- In OpenCode, `assayer`, `scout`, `sentinel` and `witness` are told the 150-line read limit up front, to avoid refused calls.
+- Oathkeeper reviews each finished change once and rechecks only what fixes touched. In OpenCode it also suggests a new session after a compaction or a change of topic.
 - Shows cached usage, reset times and account balances from the optional `oathbound-quota` plugin in OpenCode Desktop ([usage](docs/opencode/README.md#provider-quota)).
 - Adds **Settings > Oathbound** in OpenCode Desktop to set a model and reasoning effort per subagent or keep automatic routing ([usage](docs/opencode/README.md#models)).
 - Adds an Oathbound Kanban board for OpenCode Desktop, with session and project triage, a compact list, and one-click access to subagent conversations. Open card details, acknowledge attention or mark successful runs reviewed with buttons or drag-and-drop, and undo either action ([usage](docs/opencode/README.md#desktop-panel)).

@@ -264,6 +264,9 @@ test('OpenCode prompts describe exactly the tools of the role', () => {
       CLAUDE_REGISTRY_TOOLS.has(word) && !new RegExp(`\\b${word}\\b`).test(note));
     assert.deepEqual(unexplained, [], `${file}: Claude tool names without an OpenCode counterpart`);
     assert.doesNotMatch(body, /Grep -n/, `${file}: OpenCode grep has no -n option`);
+    // The roles the native guard limits, and no others, are told about the limit up front.
+    const limited = ['assayer.md', 'scout.md', 'sentinel.md', 'witness.md'].includes(file);
+    assert.equal(note.includes('a limit of at most 150 lines'), limited, `${file}: read limit note`);
   }
 });
 

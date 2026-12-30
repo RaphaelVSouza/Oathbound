@@ -46,13 +46,18 @@ const TOOL_NOTES = {
 
 const ABSENT_NOTES = { shell: 'shell', edit: 'file editing', oathbound_page: 'page fetching', websearch: 'web search', skill: 'skill loading' };
 
-function hostNote(tools) {
+// Roles whose reads the native guard limits (`evaluate_plugin_agent_guard` in native/oathbound-hook/src/main.rs).
+const READ_LIMITED = ['assayer', 'scout', 'sentinel', 'witness'];
+
+function hostNote(tools, role) {
   const notes = Object.keys(TOOL_NOTES).filter((tool) => tools.includes(tool)).map((tool) => TOOL_NOTES[tool]);
   if (tools.some((tool) => tool.startsWith('playwright_browser_'))) notes.push('each browser_* tool is `playwright_browser_*`');
   const absent = Object.keys(ABSENT_NOTES).filter((tool) => !tools.includes(tool)).map((tool) => ABSENT_NOTES[tool]);
   return [
     `Host: OpenCode. Your tools, by the Claude Code names used below: ${notes.join('; ')}.`,
     `Not available to this role: ${[...absent, 'subagents'].join(', ')}. Other tools are refused.`,
+    // Without this up front, roles spend calls on refused reads.
+    ...(READ_LIMITED.includes(role) && tools.includes('read') ? ['Every `read` call must pass a limit of at most 150 lines; page longer files with an offset.'] : []),
     // The plugin drops these matches without a word at run time, so the role has to know beforehand.
     ...(tools.includes('grep') ? ['`grep` never shows matches from credential files (.env, keys, tfstate, appsettings.<environment>.json and similar) or .git, so an empty result there proves nothing.'] : []),
     ...(tools.includes('shell') ? ['RTK output filtering is only present if the user installed it.'] : []),
@@ -183,7 +188,7 @@ function convertAgent(raw, file, skillsDir = path.join(__dirname, '..', 'skills'
     `permissions: ${JSON.stringify(permissions)}`,
     '---',
     '',
-    hostNote(tools),
+    hostNote(tools, fields.name),
     '',
     text,
     ...(role.append.length ? ['', ...role.append] : []),
