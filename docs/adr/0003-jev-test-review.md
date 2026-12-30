@@ -1,6 +1,6 @@
 # ADR 0003 — Jev in Test Change Reviews
 
-Date: 2026-11-14. Status: manual prototype, with a provisional threshold measured on synthetic data.
+Date: 2026-11-14. Status: **prototype removed**. It was a manual prototype, with a provisional threshold measured on synthetic data. It was removed from `main` on 2026-12-29 and is available in Git history at commit `99ca097`; the paths and commands below refer to that commit.
 
 Language note: historical measurements used Portuguese prompts and corpora. English translations have not been recalibrated.
 

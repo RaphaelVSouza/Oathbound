@@ -10,7 +10,7 @@ Official documentation indexes for supported harnesses. Links point to vendor so
 Earlier decisions and experiments:
 - [ADR-0001 — Per-prompt skill suggestions with Jev (experiment closed)](adr/0001-skill-suggestion-with-jev.md)
 - [ADR-0002 — Subagent routing with Jev (experiment closed)](adr/0002-subagent-routing-with-jev.md)
-- [ADR-0003 — Jev in test change reviews (manual prototype)](adr/0003-jev-test-review.md)
+- [ADR-0003 — Jev in test change reviews (prototype removed)](adr/0003-jev-test-review.md)
 - [ADR-0004 — Native Rust hooks for the hot path (Phase 0 and 1 completed)](adr/0004-native-hooks.md)
 - [ADR-0005 — Local plugin for Codex CLI (accepted)](adr/0005-codex-plugin.md)
 - [ADR-0006 — Optional per-CLI skill overrides via `SKILL.<runner>.md` (Accepted)](adr/0006-per-cli-skill-overrides.md)

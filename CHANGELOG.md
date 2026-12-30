@@ -13,6 +13,8 @@
 - Removes the inactive `skill-suggest.js` hook prototype, its test and its measurement tools. They are kept in the `archive/skill-suggest` branch; ADRs 0001 and 0002 remain as the record of the closed experiment.
 - **Breaking:** removes Hermes Agent support: the `hermes` package, the `advisor` skill and its reminder hook ([ADR-0035](docs/adr/0035-remove-hermes-support.md)). Existing Hermes installations are not touched.
 - Removes two unused files: `claude/RTK.md` and the empty `agy/config/mcp_config.json`.
+- Removes the inactive Jev test review prototype (`test/jev/`); [ADR-0003](docs/adr/0003-jev-test-review.md) remains as its record.
+- Removes the unused Playwright templates `claude/settings.playwright.json` and `agy/config/mcp_config.playwright.json`, and `docs/audit-traceability-plan.md`.
 
 ## [0.50.0-alpha.106] - 2026-12-29
 

@@ -16,6 +16,8 @@ Claude Code documents experimental plugin surfaces (`experimental.monitors`, `ex
 
 Verified in this repository: `.claude-plugin/plugin.json` declares `skills` and `agents` only (no `experimental` key). `hooks/hooks.json` registers a single `PreToolUse` hook (matcher `Bash|PowerShell|Read`, command `plugin-agent-guard`, timeout 5). `claude/settings.json` and `claude/settings.playwright.json` exist. The `loop` and `schedule` skills in this session come from the host, not from this repository.
 
+Note (2026-12-29): the `claude/settings.playwright.json` template was later removed.
+
 The names, availability and semantics of the experimental keys, the managed settings and `/loop` come from a prior research report (status PARTIAL, confidence MEDIUM). They were not re-fetched for this ADR and are all unverified, including the settings-reference and managed-settings details and the Claude Code versions in which they appeared.
 
 ## Decision Drivers

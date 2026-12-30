@@ -26,7 +26,7 @@ Documentation, prompts and diagnostics use English. Existing file paths, command
 
    ![PreToolUse evaluates the tool and allows or blocks execution. Auditing records subagent events.](assets/readme-hooks.svg)
 
-5. **Telemetry, Reports and Prototypes:** Includes `audit-summary`, cost and difficulty modules (`test/cost`, `test/difficulty`) and an inactive Jev prototype (`test/jev/review-test.js`) documented in [docs/adr/0003-jev-test-review.md](docs/adr/0003-jev-test-review.md).
+5. **Telemetry and Reports:** Includes `audit-summary`, cost and difficulty modules (`test/cost`, `test/difficulty`).
 
 ---
 
