@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted
 date: 2026-12-29
 decision-makers: [Raphael Vieira]
 ---
@@ -18,7 +18,13 @@ A subagent in the OpenCode plugin ([ADR-0029](0029-opencode-plugin-port.md)) can
 
 ## Status Note
 
-The rules ship on by default in the experimental OpenCode plugin. This ADR stays `Proposed` because its numeric limits still have to be calibrated from the agent log. The decision-maker reviews the status after that calibration.
+The rules ship on by default in the experimental OpenCode plugin. The decision-maker accepted this ADR on 2026-12-31 after a first review of the local agent log and session records. The sample is small and comes from one installation:
+
+- **`noticeTokens` (150,000): kept.** Of 9 notices, 8 ended in a handoff and 1 finished normally. The limit is soft: one session peaked at about 296,000 tokens.
+- **`cacheSeconds` (300): kept as a conservative default.** On one provider, subagent caches were still warm in 5 of 5 cases after 301 to 1,842 seconds idle, and expired in 2 of 2 after about 5,880 seconds. Other providers have no subagent data, so a longer lifetime belongs in `providerCacheSeconds`. Main sessions are not evidence here, because OpenCode can warm their caches.
+- **`staleTokens` (100,000): not calibrated.** Only one stale follow-up was refused.
+
+No capped versus uncapped benchmark was run, so Oathbound still ships no model-step cap.
 
 ## Considered Options
 
