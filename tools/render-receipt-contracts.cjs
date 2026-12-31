@@ -14,6 +14,7 @@ const skillProfiles = [
   { profile: 'skills/oathkeeper/SKILL.claude.md', bullet: '- ' },
   { profile: 'skills/oathkeeper/SKILL.agy.md', bullet: '- ' },
   { profile: 'skills/oathkeeper/SKILL.codex.md', bullet: '- ' },
+  { profile: 'skills/oathkeeper/SKILL.opencode.md', bullet: '- ', openCode: true },
 ];
 const roles = ['assayer', 'breaker', 'scholar', 'scout', 'scribe', 'sentinel', 'smith', 'witness'];
 
@@ -70,11 +71,13 @@ function renderReceiptContracts(root, rules = contract) {
       render(`${directory}/${role}${extension}`, lines, role);
     }
   }
-  for (const { profile, bullet } of skillProfiles) {
-    render(profile, [
+  for (const { profile, bullet, openCode } of skillProfiles) {
+    const lines = [
       [bullet + 'Before relying on any receipt, ', bullet + rules.receiptGate],
       [bullet + 'A finding tagged [handoff:sentinel] ', bullet + rules.handoff],
-    ]);
+    ];
+    if (openCode) lines.push([bullet + 'STATUS describes execution completeness.', bullet + rules.openCodeOutcomes]);
+    render(profile, lines);
   }
   return changes;
 }

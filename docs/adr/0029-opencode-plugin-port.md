@@ -27,9 +27,15 @@ Oathbound had no OpenCode target. OpenCode 2.7.0 loads plugin directories from i
 
 ## Decision Outcome
 
+The OpenCode guard fallback in this decision is revised by [ADR-0040](0040-opencode-guard-and-receipts.md).
+
 Chosen option: one self-contained plugin directory, built by an `opencode` writer following [ADR-0020](0020-host-package-strategies.md).
 
 - Agents are converted from `claude/agents/` at build time and registered as `oathbound-<role>`. An agent the user already defined under that ID is not modified. Skills keep their IDs, and a skill already present in the registry is not replaced.
+- OpenCode Sentinel preloads the packaged AppSec snapshot and both audit checklists in its generated prompt. Inlining adds prompt tokens but makes the references independent of the project, skill registry, and optional skill installation. Sentinel uses the offline snapshot and asks the parent for official mapping evidence when needed. It reports unverified mappings as gaps without dropping supported findings.
+- The OpenCode Oathkeeper profile owns delegation budgets and review triggers and cadence. Its staged workflow reference omits the corresponding portable rules while retaining shared procedures. Required verification has separate accounting so it stays available after the four optional slots are used. Explicit cost and total limits still apply. This is prompt guidance; the plugin does not enforce the counts.
+- The OpenCode Assayer still emits one `VERIFY:` line per distinct question. Oathkeeper forwards related questions as a numbered batch to Scholar. Each answer needs official evidence for the requested version. The batched receipt preserves unanswered question IDs for focused rechecks.
+- Conversion rewrites Claude tool names, skill IDs and role IDs to their OpenCode names, so a prompt needs no translation table. A role replacement that no longer matches its source fails the build. OpenCode Scholar has one ordered research path in place of the shared lookup list. The package leaves out Oathkeeper guidance written for the other hosts.
 - Converted agents carry only `deny` permission rules. An `allow` rule would be appended after the user's rules and override them.
 - A `tool.execute.before` hook refuses any tool outside the role's Claude tool list, including MCP and plugin tools that permission rules alone would leave available. For `shell` and `read` it sends a Claude-shaped payload to `oathbound-hook plugin-agent-guard`. A thrown error blocks the call.
 - When the guard cannot run (a missing binary, an exit code other than 0 or 2, a 5 second timeout or unreadable output), `shell` is refused for roles that have it without any file editing tool: `assayer`, `sentinel` and `witness`. For them the guard is the only thing that keeps `shell` read-only. Every other call proceeds, as with a Claude Code command hook, and the first one in a session carries a warning in its result. The tool allowlist does not depend on the binary.
@@ -64,6 +70,8 @@ Rejected alternatives for choosing a model per delegation:
 ### Confirmation
 
 `test/opencode.test.cjs` covers conversion, the package, the guard adapter and the installer. A manual smoke test on OpenCode 2.7.0 and Windows used an isolated configuration directory and a local scripted model provider: the eight agents were listed, `git push` from `oathbound-smith` was refused both directly and as a launched subagent, `read` without `limit` from `oathbound-scout` was refused, and existing user skill and agent definitions were kept. Linux, macOS and Playwright MCP tool names were not tested.
+
+Package and prompt tests cover the delegation policy and batched receipt text. Model adherence, token savings, and approval frequency need a paired task benchmark. Keep the existing Sentinel triggers until a comparable test set with planted findings can show that narrower triggers preserve defect detection without more approvals.
 
 For routes, `test/opencode.test.cjs` has unit tests, and OpenCode 2.7.0 on Windows was run with a local scripted model provider for these cases: a routed call, an unknown route, three calls in one message, no route, a route combined with `model`, a follow-up, an unavailable model and a malformed table. Real models were then tried once each: four routed calls in one message ran on DeepSeek Flash, Haiku, Sonnet and Opus according to the child session records. In three delegations without a named route, GPT-6.2 Sol chose `cheap` for a rename and `deep` for a concurrency analysis, and left out the route for a small feature, which ran on the agent's default. Three samples do not establish how reliable that choice is.
 

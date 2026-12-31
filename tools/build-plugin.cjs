@@ -143,8 +143,12 @@ function writeCodexPackage(ctx, _input, options) {
 
 function writeOpencodePackage(ctx, nativeBin, options) {
   const { out, sourceRoot, version, copy, write } = ctx;
-  const { convertAgent, describeSkills } = require('./opencode-package.cjs');
+  const { convertAgent, describeSkills, renderWorkflowReference } = require('./opencode-package.cjs');
   copySkillsForRunner('opencode', path.join(out, 'skills'), sourceRoot, options);
+  const workflow = path.join(out, 'skills', 'oathkeeper', 'references', 'workflow.md');
+  if (fs.existsSync(workflow)) {
+    fs.writeFileSync(workflow, renderWorkflowReference(fs.readFileSync(workflow, 'utf8')));
+  }
   write('package.json', {
     name: 'oathbound', version, type: 'module', private: true,
     exports: { '.': './index.js', './gui-experimental': './gui/plugin.toml' },

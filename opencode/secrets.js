@@ -29,6 +29,7 @@ const FILE_TOOLS = new Set(['read', 'grep', 'glob']);
 // A file pattern that climbs, or that starts at a root, a drive or a home directory.
 const OUTWARD_PATTERN = /^!?(?:[\\/~]|[A-Za-z]:)|(?:^!?|[\\/{,])\.\.(?=$|[\\/},])/;
 const OUTSIDE = 'Oathbound: only files inside the open project are available. Use a path inside it; do not retry this one.';
+const OUTSIDE_NETWORK = 'Oathbound: network paths are not available outside the open project.';
 
 // Windows ignores trailing dots and spaces, and `name:stream` opens a stream of `name`.
 function bareNames(segment) {
@@ -58,18 +59,16 @@ function inGit({ root, target }) {
 // The project itself may have any name.
 const isCredentialFile = ({ root, target }) => relative(root, target) !== '' && isCredentialName(lastSegment(target));
 
-// Where `path` is, from `directory`: as written, and after following links and Windows short names when it exists.
-function locations(path, directory, touchNetwork = true) {
-  const root = resolve(directory ?? '.');
-  const target = resolve(root, path);
-  const written = { root, target };
-  if (!touchNetwork && (NETWORK_PATH.test(path) || NETWORK_PATH.test(target))) return [written];
+function realPlace({ root, target }) {
   try {
-    return [written, { root: realpathSync.native(root), target: realpathSync.native(target) }];
+    const real = realLocation(target);
+    return real === null ? null : { root: realpathSync.native(root), target: real };
   } catch {
-    return [written];
+    return null;
   }
 }
+
+const isSecret = (place) => inGit(place) || isCredentialFile(place);
 
 /**
  * Whether `path`, or the file it resolves to from `directory`, may hold secrets: `.env`, `.dev.vars` and their
@@ -77,6 +76,7 @@ function locations(path, directory, touchNetwork = true) {
  * `appsettings.<environment>.json`, `*.pem`, `*.key`, private SSH keys (`id_rsa*` and the like, not `.pub`), Terraform
  * state, or anything at or under a `.git`. The `example`, `sample` and `template` variants of `.env`, `.dev.vars` and
  * `appsettings` do not count, nor does a `.git` above `directory`.
+ * A false result is not authorization: it includes paths where the real location could not be determined.
  *
  * @param {unknown} path
  * @param {string} [directory]
@@ -85,7 +85,13 @@ function locations(path, directory, touchNetwork = true) {
  */
 export function isSecretPath(path, directory, { touchNetwork = true } = {}) {
   if (typeof path !== 'string' || path === '') return false;
-  return locations(path, directory, touchNetwork).some((place) => inGit(place) || isCredentialFile(place));
+  const root = resolve(directory ?? '.');
+  const target = resolve(root, path);
+  const written = { root, target };
+  if (isSecret(written)) return true;
+  if (!touchNetwork && [path, target, root].some((value) => NETWORK_PATH.test(value))) return false;
+  const real = realPlace(written);
+  return real !== null && isSecret(real);
 }
 
 // The real location of `path`, which need not exist; null when that cannot be told.
@@ -108,23 +114,35 @@ function realLocation(path) {
   }
 }
 
-/**
- * The absolute form of `path`, relative ones taken from the project `directory`, when it is inside that directory
- * both as written and after following links. Null otherwise, including when this cannot be established.
- * @returns {string|null}
- */
-function projectPath(path, directory) {
-  if (typeof directory !== 'string' || !isAbsolute(directory) || typeof path !== 'string' || NOT_A_PATH.test(path)) return null;
-  const absolute = resolve(directory, path);
-  // Checked before the file system is touched.
-  if (!within(directory, absolute)) return null;
-  try {
-    const root = realpathSync.native(directory);
-    const real = realLocation(absolute);
-    return real !== null && within(root, real) ? absolute : null;
-  } catch {
-    return null;
+// Check the exact path handed to OpenCode, both as written and after following links.
+function checkedPath(given, directory, { confined, tool }) {
+  const networkAddress = typeof given === 'string' && NETWORK_PATH.test(given);
+  if (typeof given !== 'string' || NOT_A_PATH.test(given) || ((confined || !isAbsolute(given)) && !isAbsolute(directory ?? ''))) {
+    if (networkAddress) throw new Error(OUTSIDE_NETWORK);
+    throw new Error(confined ? OUTSIDE : 'Oathbound: use an ordinary local path inside or outside the project. The supplied path could not be checked.');
   }
+  const root = resolve(directory ?? '.');
+  const target = resolve(root, given);
+  const inside = within(root, target);
+  const network = networkAddress || NETWORK_PATH.test(target);
+  // Only the share already opened as the project may be touched.
+  if (network && !(NETWORK_PATH.test(root) && NETWORK_PATH.test(target) && inside)) {
+    throw new Error(OUTSIDE_NETWORK);
+  }
+  if (confined && !inside) throw new Error(OUTSIDE);
+  // A glob may list credential file names, but not look into `.git`.
+  const secret = tool === 'glob' ? inGit : isSecret;
+  const written = { root, target };
+  if (secret(written)) throw new Error(REFUSED);
+  const real = realPlace(written);
+  if (!real) throw new Error(confined ? OUTSIDE : 'Oathbound: the file location could not be checked. Do not retry.');
+  const realInside = within(real.root, real.target);
+  if ((confined || network) && !realInside) throw new Error(OUTSIDE);
+  if (NETWORK_PATH.test(real.target) && !(NETWORK_PATH.test(real.root) && realInside)) {
+    throw new Error(OUTSIDE_NETWORK);
+  }
+  if (secret(real)) throw new Error(REFUSED);
+  return target;
 }
 
 const notice = (shown) => `(Results are truncated: showing first ${shown} results. Consider using a more specific path or pattern.)`;
@@ -185,13 +203,10 @@ function replacement(shown, incomplete, size, directory) {
  * Builds the handlers that keep Oathbound roles away from files that may hold secrets (see `isSecretPath`), and the
  * roles whose policy has `confined` inside the project `directory`. Calls of other agents pass through.
  *
- * - `before`: for `execute.before`. Throws (which blocks the call) as follows.
- *   For a confined role: on `read`, `grep` or `glob` of a network path or of anything outside `directory` (links
- *   included), on a file pattern that points outward, on any of the three at or under `.git`, and on `read` or `grep` of
- *   another secret file. Otherwise it replaces `input.path` (default `.`) with the checked absolute path, so that
- *   OpenCode does not resolve it again against a session working directory, home or machine prefix.
- *   For any other role: only on `grep` of a secret file; the path is left as given. OpenCode asks for the `grep`
- *   permission with the search pattern, so a user rule against reading `.env` does not cover it.
+ * - `before`: blocks `read` or `grep` of secret files, all three file tools at or under `.git`, and paths that
+ *   cannot be checked as ordinary local paths. It passes the checked absolute path to OpenCode so it cannot be
+ *   resolved against a different working directory. Confined roles also reject paths outside the project
+ *   (including via links), outward file patterns and `skill://` reads.
  * - `after`: for `execute.after`. Drops secret file matches from a completed `grep`, without revealing that any existed;
  *   a complete result with nothing to drop is left as OpenCode produced it.
  */
@@ -207,23 +222,12 @@ export function createSecretGuard({ agents, directory }) {
     before(event) {
       const policy = policyOf(event);
       if (!policy || !FILE_TOOLS.has(event.tool)) return;
-      if (!policy.confined) {
-        if (event.tool !== 'grep') return;
-        if (isSecretPath(event.input?.path, directory, { touchNetwork: false })) throw new Error(REFUSED);
-        askForMore(event);
-        return;
-      }
-      // Checked first: resolving such a path would already reach out.
-      if (typeof event.input?.path === 'string' && NETWORK_PATH.test(event.input.path)) {
-        throw new Error('Oathbound: network paths are not available.');
-      }
-      const path = projectPath(event.input?.path ?? '.', directory);
+      const given = event.input?.path ?? '.';
+      if (!policy.confined && event.tool === 'read' && typeof given === 'string' && given.startsWith('skill://')) return;
       const pattern = { glob: event.input?.pattern, grep: event.input?.include }[event.tool];
-      if (path === null || (typeof pattern === 'string' && OUTWARD_PATTERN.test(pattern))) throw new Error(OUTSIDE);
+      if (policy.confined && typeof pattern === 'string' && OUTWARD_PATTERN.test(pattern)) throw new Error(OUTSIDE);
+      const path = checkedPath(given, directory, { confined: policy.confined, tool: event.tool });
       event.input = { ...event.input, path };
-      // A glob may list credential file names, but not look into `.git`.
-      const secret = event.tool === 'glob' ? locations(path, directory).some(inGit) : isSecretPath(path, directory);
-      if (secret) throw new Error(REFUSED);
       if (event.tool === 'grep') askForMore(event);
     },
     after(event) {
@@ -242,8 +246,17 @@ export function createSecretGuard({ agents, directory }) {
       const visible = output.filter((match) => {
         const path = match?.entry?.path;
         if (typeof path !== 'string') return false;
-        if (!checked.has(path)) checked.set(path, isSecretPath(path, directory, { touchNetwork: policy.confined === true }));
-        return !checked.get(path);
+        if (!checked.has(path)) {
+          try {
+            // The host returns paths relative to the opened folder. These are names, not input shortcuts.
+            const file = NETWORK_PATH.test(path) ? path : resolve(directory ?? '.', path);
+            checkedPath(file, directory, { confined: policy.confined, tool: 'grep' });
+            checked.set(path, true);
+          } catch {
+            checked.set(path, false);
+          }
+        }
+        return checked.get(path);
       });
       const size = cutSize(event.result.content, output.length);
       if (visible.length === output.length && output.length <= limit && size === null) return;

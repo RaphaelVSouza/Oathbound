@@ -25,7 +25,7 @@ module.exports = {
   lineRefAllowlist: ['CHANGELOG.md'],
   forbiddenTerms: {
     paths: ['README.md', 'CONTRIBUTING.md', 'AGENTS.md'],
-    terms: ['caipora', 'opencode', 'oathbound.dev']
+    terms: ['caipora', 'oathbound.dev']
   },
   targets: {}
 };

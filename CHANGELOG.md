@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.122] - 2026-12-31
+
+- In OpenCode, role prompts use OpenCode tool, skill and role names, and Scholar follows one research order instead of two competing ones. The package no longer ships Oathkeeper guidance for other hosts.
+- The root README covers building and installing the OpenCode plugin.
+
+## [0.50.0-alpha.121] - 2026-12-31
+
+- In OpenCode, Oathkeeper tracks required verification separately from optional delegation, keeps review rules in one place, and batches related Assayer `VERIFY` questions for Scholar.
+
+## [0.50.0-alpha.120] - 2026-12-31
+
+- In OpenCode, all eight roles use a standalone `HANDOFF` marker, checked consistently for follow-ups and logging. Sentinel bundles its offline audit checklists and reports unverified CWE mappings as gaps.
+
+## [0.50.0-alpha.119] - 2026-12-30
+
+- In OpenCode, all Oathbound roles refuse shell calls that the native guard cannot check and use the same credential checks on local file paths. Oathkeeper keeps failed or skipped outcomes pending even when a receipt is marked `DONE`.
+
+## [0.50.0-alpha.118] - 2026-12-30
+
+- Reports OpenCode token and skill usage by root session, with opt-in approval counts for benchmarks ([usage](tools/README.md#token-usage-usage-reportcjs)).
+
 ## [0.50.0-alpha.117] - 2026-12-30
 
 - **Breaking:** **Settings > Oathbound > Provider quota** in OpenCode Desktop now reads the `opencode-quota` plugin (RPC `slkiser.opencode-quota`) instead of `oathbound-quota`, with no fallback. Enable `opencode-quota` on the local server ([usage](docs/opencode/README.md#provider-quota)).

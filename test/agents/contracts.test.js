@@ -76,6 +76,14 @@ const sentinelCount = [env('sentinel'), 'x.js:3: MEDIUM [CWE-862] [CONFIRMED]',
   'CONDITION: missing guard', 'IMPACT: unexpected access', 'FIX: enforce guard',
   'EVIDENCE: x.js:3', 'SCORE: not scored', 'totals: 0 CRITICAL, 0 HIGH, 1 MEDIUM, 0 LOW',
   'COVERAGE: complete', 'GAPS: none'].join('\n');
+const sentinelUnverified = sentinelCount.replace('[CWE-862]', '[CWE-UNVERIFIED]');
+const sentinelPartial = sentinelUnverified.replace('STATUS: DONE', 'STATUS: PARTIAL')
+  .replace('CONFIDENCE: HIGH', 'CONFIDENCE: MEDIUM')
+  .replace('COVERAGE: complete', 'COVERAGE: partial')
+  .replace('GAPS: none', 'GAPS: official MITRE mapping notes for CWE-862 needed');
+assert.deepStrictEqual(checkContract('sentinel', sentinelPartial), []);
+assert.notDeepEqual(checkContract('sentinel', sentinelUnverified), []);
+assert.notDeepEqual(checkContract('sentinel', sentinelPartial.replace(/GAPS: .*/, 'GAPS: none')), []);
 for (const [agent, receipt, from, to] of [
   ['assayer', assayerCount, '1 BUG, 0 RISK', '0 BUG, 1 RISK'],
   ['sentinel', sentinelCount, '0 HIGH, 1 MEDIUM', '1 HIGH, 0 MEDIUM'],

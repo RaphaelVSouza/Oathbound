@@ -30,7 +30,8 @@ async function rules({ messages = [], models = [model(1_000_000)], session = CHI
 test('the handoff notice comes at the limit, not below it', async () => {
   assert.deepEqual(await (await rules({ messages: [assistant(149_999)] })).step(), []);
   const [notice] = await (await rules({ messages: [assistant(150_000)] })).step();
-  assert.match(notice.text, /HANDOFF/);
+  assert.match(notice.text, /exact standalone line HANDOFF/);
+  assert.match(notice.text, /STATUS: PARTIAL.*GAPS/);
   assert.equal(notice.metadata.source, 'oathbound-context');
 });
 
@@ -171,15 +172,45 @@ test('token use and a handoff are logged without content', async () => {
   const messages = [assistant(200_000)];
   const r = await rules({ messages });
   const [notice] = await r.step();
-  messages.push({ type: 'synthetic', ...notice }, assistant(201_000, { content: [{ type: 'text', text: 'HANDOFF\ndone: SECRET_CONTENT' }] }));
+  messages.push({ type: 'synthetic', ...notice }, assistant(201_000), {
+    type: 'assistant', content: [{ type: 'text', text: '\r\nHANDOFF\r\ndone: SECRET_CONTENT' }],
+  });
   r.context.handle({ type: 'session.step.started', data: { sessionID: 'child', agent: 'oathbound-smith', model: { providerID: 'p', id: 'm' } } });
   r.context.handle({ type: 'session.step.ended', data: { sessionID: 'child', tokens: assistant(201_000).tokens } });
   await settle();
+  await assert.rejects(r.followUp(), /already handed off/);
+  assert.equal(r.logged.pop().kind, 'handoff-refused');
   r.context.handle({ type: 'session.execution.succeeded', data: { sessionID: 'child' } });
   await settle();
   assert.deepEqual(r.logged.map((e) => e.kind).sort(), ['handoff', 'notice', 'step']);
   assert.equal(r.logged.find((e) => e.kind === 'step').size, 201_000);
   assert.equal(JSON.stringify(r.logged).includes('SECRET'), false);
+});
+
+test('ordinary replies neither log a handoff nor block follow-up', async () => {
+  for (const text of ['Discussed HANDOFF', 'Done\nHANDOFF', '# HANDOFF', 'HANDOFF: details', ' HANDOFF']) {
+    const messages = [assistant(160_000)];
+    const r = await rules({ messages });
+    const [notice] = await r.step();
+    messages.push({ type: 'synthetic', ...notice }, reply(text), assistant(165_000, {
+      content: [{ type: 'text', text: ' \n' }],
+    }));
+    r.context.handle({ type: 'session.execution.succeeded', data: { sessionID: 'child' } });
+    await settle();
+    await r.followUp();
+    assert.deepEqual(r.logged.map((entry) => entry.kind), ['notice', 'notice-finished'], text);
+  }
+});
+
+test('a handoff marker is ignored after compaction clears its notice', async () => {
+  const messages = [assistant(160_000)];
+  const r = await rules({ messages });
+  const [notice] = await r.step();
+  messages.push({ type: 'synthetic', ...notice }, { type: 'compaction', status: 'completed' }, reply('HANDOFF'));
+  r.context.handle({ type: 'session.execution.succeeded', data: { sessionID: 'child' } });
+  await settle();
+  await r.followUp();
+  assert.deepEqual(r.logged.map((entry) => entry.kind), ['notice', 'notice-finished']);
 });
 
 test('context settings fall back to the defaults with a warning and can turn the rules off', async () => {
@@ -203,10 +234,15 @@ test('setup registers the context hooks only when they are on, and returns a cle
   assert.deepEqual(added(off, on), ['session.experimental.step', 'tool.execute.before']);
 });
 
-test('editing and long-running roles get the handoff format on OpenCode only', () => {
-  for (const name of ['smith', 'scribe', 'assayer', 'breaker', 'sentinel', 'witness']) {
+test('all eight roles get one handoff format on OpenCode only', () => {
+  for (const name of ['smith', 'scribe', 'assayer', 'breaker', 'sentinel', 'witness', 'scout', 'scholar']) {
     const raw = fs.readFileSync(path.join(ROOT, 'claude', 'agents', `${name}.md`), 'utf8');
-    assert.match(convertAgent(raw, `${name}.md`).markdown, /## Handoff/, name);
+    const { markdown } = convertAgent(raw, `${name}.md`);
+    assert.equal(markdown.match(/^## Handoff$/gm)?.length, 1, name);
+    assert.match(markdown, /exact standalone line `HANDOFF`/);
+    assert.match(markdown, /`STATUS: PARTIAL`.*`GAPS`/);
+    assert.match(markdown, /receipt has a `COVERAGE` field, report `partial`/);
+    assert.doesNotMatch(markdown.split('---\n')[1], /^(?:steps|maxSteps):/m);
     assert.doesNotMatch(raw, /## Handoff\n\nWhen you receive an Oathbound context notice/);
   }
 });

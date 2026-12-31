@@ -74,12 +74,48 @@ test('the opencode package is self-contained and keeps overrides out of other ho
     fs.readFileSync(path.join(out, 'skills/oathkeeper/SKILL.md')),
     fs.readFileSync(path.join(ROOT, 'skills/oathkeeper/SKILL.opencode.md')),
   );
+  const openCodeWorkflow = fs.readFileSync(path.join(out, 'skills/oathkeeper/references/workflow.md'), 'utf8');
+  assert.doesNotMatch(openCodeWorkflow, /portable-policy|counts every agent|existing cap|touches user input|at most one pass each|Reuse reviewers within cap|work beyond `CAP`/);
+  assert.match(openCodeWorkflow, /Give `witness` the final snapshot, numbered criteria/);
+  assert.match(openCodeWorkflow, /Recheck the affected findings against the updated diff/);
+  assert.match(openCodeWorkflow, /#### Session handoff/);
+  assert.deepEqual(fs.readdirSync(path.join(out, 'skills/oathkeeper/references')).sort(), ['delegation.md', 'report-examples.md', 'workflow.md']);
+  // Every relative link in the packaged workflow skill still resolves.
+  for (const file of ['SKILL.md', 'references/delegation.md', 'references/report-examples.md', 'references/workflow.md']) {
+    const full = path.join(out, 'skills/oathkeeper', file);
+    for (const [, target] of fs.readFileSync(full, 'utf8').matchAll(/\]\((?!https?:|#)([^)#]+)/g)) {
+      assert.equal(fs.existsSync(path.resolve(path.dirname(full), target)), true, `${file}: ${target}`);
+    }
+  }
 
   const repoOut = path.join(ROOT, '.scratch', `oc-test-${process.pid}`);
   t.after(() => fs.rmSync(repoOut, { recursive: true, force: true }));
   fs.mkdirSync(path.dirname(repoOut), { recursive: true });
   buildPlugin('agy', repoOut);
   assert.equal(fs.existsSync(path.join(repoOut, 'skills/oathkeeper/SKILL.opencode.md')), false);
+  assert.equal(fs.existsSync(path.join(repoOut, 'skills/oathkeeper/references/agy.md')), true);
+  assert.deepEqual(
+    fs.readFileSync(path.join(repoOut, 'skills/oathkeeper/references/workflow.md')),
+    fs.readFileSync(path.join(ROOT, 'skills/oathkeeper/references/workflow.md')),
+  );
+});
+
+test('staged Sentinel keeps offline audit references even when the skill is excluded', needsBinary, (t) => {
+  const out = tmp(t);
+  stageOpencodePackage(out, ROOT, { excludeSkills: ['appsec-reference'] });
+  const policy = JSON.parse(fs.readFileSync(path.join(out, 'policy.json'), 'utf8'));
+  assert.equal(policy.skills.some((skill) => skill.id === 'appsec-reference'), false);
+  assert.deepEqual(policy.agents['oathbound-sentinel'].tools, ['read', 'grep', 'glob', 'shell']);
+  const prompt = fs.readFileSync(path.join(out, 'agents', 'oathbound-sentinel.md'), 'utf8');
+  for (const file of ['supply-chain.md', 'ci-workflows.md']) {
+    const source = fs.readFileSync(path.join(ROOT, 'skills', 'appsec-reference', 'references', file), 'utf8');
+    assert.ok(prompt.includes(source.replace(/\r\n/g, '\n').trim()), file);
+    assert.equal(prompt.includes(`references/${file}`), false, file);
+  }
+  assert.doesNotMatch(prompt, /check its page|read the mapping notes on the MITRE page/);
+  assert.match(prompt, /For a REVIEW or unlisted ID, cite a numeric tag only when official evidence supplied by the parent supports the mapping/);
+  assert.match(prompt, /keep the supported finding with \[CWE-UNVERIFIED\], request the official MITRE mapping status and any applicable review notes in GAPS, and set STATUS: PARTIAL and COVERAGE: partial/);
+  assert.match(prompt, /For a hardcoded secret.*`\[CWE-UNVERIFIED\]`.*Never include the value/);
 });
 
 test('every OpenCode plugin module ships and loads from the built package', needsBinary, async (t) => {
@@ -90,7 +126,7 @@ test('every OpenCode plugin module ships and loads from the built package', need
   for (const file of modules) await import(pathToFileURL(path.join(out, file)).href);
 });
 
-test('the guard adapter allows, denies and fails open like a Claude command hook', async (t) => {
+test('the guard adapter distinguishes allow, explicit deny and unchecked responses', async (t) => {
   const { runGuard } = await load('guard.js');
   const dir = tmp(t);
   const fake = (name, source) => {
@@ -99,7 +135,7 @@ test('the guard adapter allows, denies and fails open like a Claude command hook
     // Starting Node can take longer than the default limit on a busy machine.
     return (options = {}) => runGuard(process.execPath, {}, { args: [file], timeoutMs: 60_000, ...options });
   };
-  const decision = "process.stdout.write(JSON.stringify({hookSpecificOutput:{permissionDecision:'deny',permissionDecisionReason:'no'}}))";
+  const decision = "process.stdout.write(JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'deny',permissionDecisionReason:'no'}}))";
 
   assert.deepEqual(await fake('allow', '')(), { deny: null, warning: null });
   assert.deepEqual(await fake('deny', decision)(), { deny: 'no', warning: null });
@@ -107,6 +143,9 @@ test('the guard adapter allows, denies and fails open like a Claude command hook
   for (const run of [
     fake('crash', 'process.exit(1)'),
     fake('garbage', "process.stdout.write('not json')"),
+    fake('empty-object', "process.stdout.write('{}')"),
+    fake('unknown-decision', "process.stdout.write(JSON.stringify({hookSpecificOutput:{hookEventName:'PreToolUse',permissionDecision:'allow'}}))"),
+    fake('wrong-event', "process.stdout.write(JSON.stringify({hookSpecificOutput:{hookEventName:'PostToolUse',permissionDecision:'deny'}}))"),
     () => fake('slow', 'setTimeout(() => {}, 30000)')({ timeoutMs: 200 }),
     () => runGuard(path.join(dir, 'missing-binary'), {}),
   ]) {
@@ -433,6 +472,7 @@ async function setupPlugin(t, options, { tools = new Map([['subagent', subagentT
     // The monitor and context rules add their own hooks; test/opencode-monitor.test.cjs and
     // test/opencode-context.test.cjs cover them.
     options: { monitor: false, contextRules: false, ...options },
+    location: { directory: dir },
     tool: {
       hook: async (name, handler) => seen.hooks.push([name, handler]),
       transform: async (callback) => { seen.transforms += 1; callback(toolEditor(tools)); },
@@ -760,13 +800,7 @@ test('an agent or skill the user defined is left alone', async (t) => {
   assert.deepEqual([touched, errors], [[], []]);
 });
 
-test('roles with a shell but no file editing fail closed', () => {
-  const policies = realPolicies();
-  assert.deepEqual(Object.keys(policies).filter((id) => policies[id].failClosed), ['oathbound-assayer', 'oathbound-sentinel', 'oathbound-witness']);
-  assert.equal(Object.hasOwn(policies['oathbound-smith'], 'failClosed'), false);
-});
-
-test('an unchecked shell call is refused for a fail-closed role and reported once per session otherwise', async (t) => {
+test('unchecked shell calls are refused for every role and unchecked reads are reported once per session', async (t) => {
   const { createToolGuard } = await load('index.js');
   const { createGuardNotice, runGuard } = await load('guard.js');
   const dir = tmp(t);
@@ -780,17 +814,23 @@ test('an unchecked shell call is refused for a fail-closed role and reported onc
     [script('slow.js', 'setTimeout(() => {}, 30000)', { timeoutMs: 200 }), /signal/],
     [script('crash.js', 'process.exit(1)'), /exit code 1/],
     [script('garbage.js', "process.stdout.write('not json')"), /unreadable output/],
+    [script('unexpected.js', "process.stdout.write('{}')"), /unexpected output/],
   ];
   const agents = realPolicies();
+  const shellRoles = Object.keys(agents).filter((id) => agents[id].tools.includes('shell'));
+  assert.deepEqual(shellRoles, ['oathbound-assayer', 'oathbound-scribe', 'oathbound-sentinel', 'oathbound-smith', 'oathbound-witness']);
   for (const [guard, reason] of failures) {
+    const result = await guard();
     const warnings = [];
     const notice = createGuardNotice();
-    const hook = createToolGuard({ agents, binary: 'unused', notice, guard, env: { AGENT_AUDIT_DIR: dir }, warn: (message) => warnings.push(message) });
+    const hook = createToolGuard({ agents, binary: 'unused', notice, guard: async () => result, env: { AGENT_AUDIT_DIR: dir }, warn: (message) => warnings.push(message) });
     const event = (tool, agent, id, sessionID = agent) => ({ tool, agent, sessionID, messageID: 'm', id, input: { command: 'git status', path: 'a' } });
-    for (const agent of ['oathbound-assayer', 'oathbound-sentinel', 'oathbound-witness']) {
-      await assert.rejects(hook(event('shell', agent, 'c0')), (error) => reason.test(error.message) && /refused\. Do not retry; report this blocker/.test(error.message));
+    for (const agent of shellRoles) {
+      for (const tool of ['shell', 'bash']) {
+        await assert.rejects(hook(event(tool, agent, 'c0')), (error) => reason.test(error.message) && /refused\. Do not retry; report this blocker/.test(error.message));
+      }
     }
-    assert.equal(warnings.length, 3);
+    assert.equal(warnings.length, shellRoles.length * 2);
     const run = async (tool, agent, id, result, status = 'completed') => {
       const call = event(tool, agent, id);
       await hook(call);
@@ -799,8 +839,8 @@ test('an unchecked shell call is refused for a fail-closed role and reported onc
       return after.result?.content;
     };
     // A failed call shows nothing, so the notice waits for the next one.
-    await run('shell', 'oathbound-smith', 'c1', undefined, 'error');
-    const [first, told] = await run('shell', 'oathbound-smith', 'c2', { content: 'out' });
+    await run('read', 'oathbound-smith', 'c1', undefined, 'error');
+    const [first, told] = await run('read', 'oathbound-smith', 'c2', { content: 'out' });
     assert.deepEqual(first, { type: 'text', text: 'out' });
     assert.match(told.text, reason);
     assert.equal(await run('read', 'oathbound-smith', 'c3', { content: 'out' }), 'out');
@@ -811,16 +851,9 @@ test('an unchecked shell call is refused for a fail-closed role and reported onc
 });
 
 test('the startup message says what a missing binary costs', async (t) => {
-  const messages = [];
-  const setup = (agents) => setupPlugin(t, {}, { policy: { agents }, prepare: () => {} });
-  await setup({ 'oathbound-x': role() });
-  messages.push(...console.error.mock.calls.map((call) => call.arguments[0]));
-  t.mock.restoreAll();
-  await setup({ 'oathbound-x': role({ failClosed: true }) });
-  messages.push(...console.error.mock.calls.map((call) => call.arguments[0]));
-  const [plain, closed] = messages.filter((message) => /binary missing/.test(message));
-  assert.match(plain, /\. Shell and read calls of Oathbound agents run unchecked\.$/);
-  assert.match(closed, /Shell calls of oathbound-x are refused\. Other shell and read calls of Oathbound agents run unchecked\.$/);
+  await setupPlugin(t, {});
+  const [warning] = console.error.mock.calls.map((call) => call.arguments[0]).filter((message) => /binary missing/.test(message));
+  assert.match(warning, /Oathbound shell calls are refused\. Reads proceed without the native checks if the file guard is active\.$/);
 });
 
 test('the guard is told where a shell command runs', async (t) => {

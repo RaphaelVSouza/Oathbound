@@ -1,6 +1,7 @@
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { follow } from './events.js';
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 export const positive = (value) => Number.isFinite(value) && value > 0;
@@ -43,10 +44,34 @@ export function readSection(raw, { name, defaults, checks, maps = [], warn }) {
  * audit uses. Returns a function that records one entry, or does nothing when the log is off. Never throws.
  */
 export function openAgentLog(options, { env = process.env, warn = console.error } = {}) {
-  const settings = readSection(options?.agentLog, { name: 'agentLog', defaults: { maxKilobytes: 1024 }, checks: { maxKilobytes: positive }, warn });
+  const settings = readSection(options?.agentLog, {
+    name: 'agentLog',
+    defaults: { maxKilobytes: 1024, approvalEvents: false },
+    checks: { maxKilobytes: positive, approvalEvents: (value) => typeof value === 'boolean' },
+    warn,
+  });
   if (!settings) return () => {};
   const directory = env.AGENT_AUDIT_DIR || join(homedir(), '.oathbound', 'state');
   return createAgentLog({ file: join(directory, 'opencode-agents.jsonl'), maxBytes: settings.maxKilobytes * 1024, warn });
+}
+
+/** Collects opt-in approval counters without logging permission resources, arguments, or messages. */
+export function followApprovals(ctx, log, warn = console.error) {
+  const controller = new AbortController();
+  follow(ctx, {
+    signal: controller.signal,
+    types: ['permission.asked', 'permission.replied'],
+    handle(event) {
+      const { sessionID: session, reply } = event.data ?? {};
+      if (typeof session !== 'string' || !session || typeof event.id !== 'string' || !event.id) return;
+      if (event.type === 'permission.asked') log({ kind: 'permission-asked', session, eventID: event.id });
+      if (event.type === 'permission.replied' && ['once', 'always', 'reject'].includes(reply)) {
+        log({ kind: 'permission-replied', session, eventID: event.id, reply });
+      }
+    },
+    report: () => warn('Oathbound: approval events could not be followed. Counts may be incomplete.'),
+  });
+  return () => controller.abort();
 }
 
 /**

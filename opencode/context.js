@@ -51,8 +51,9 @@ function configuredLimit(modelLimits, names) {
   return modelLimits[best];
 }
 
-const hasText = (message) => message.type === 'assistant' && message.content?.some((part) => part.type === 'text' && part.text) === true;
-const saysHandoff = (message) => message?.content?.some((part) => part.type === 'text' && /\bHANDOFF\b/.test(part.text)) === true;
+const firstText = (message) => message.type === 'assistant'
+  ? message.content?.find((part) => part.type === 'text' && part.text?.trim())?.text
+  : undefined;
 
 // What the model currently holds: everything since the last completed compaction.
 function measure(messages) {
@@ -60,8 +61,9 @@ function measure(messages) {
   const live = messages.slice(cut + 1);
   const last = live.findLast((m) => m.type === 'assistant' && total(m.tokens) > 0);
   const notice = live.findLastIndex((m) => m.type === 'synthetic' && m.metadata?.source === SOURCE);
-  const answer = live.findLastIndex(hasText);
-  return { last, size: total(last?.tokens), noticed: notice >= 0, handedOff: notice >= 0 && answer > notice && saysHandoff(live[answer]) };
+  const answer = live.findLastIndex(firstText);
+  const handedOff = notice >= 0 && answer > notice && /^(?:[ \t]*\r?\n)*HANDOFF(?:\r?\n|$)/.test(firstText(live[answer]));
+  return { last, size: total(last?.tokens), noticed: notice >= 0, handedOff };
 }
 
 /**
@@ -138,7 +140,7 @@ export function createContextRules({ ctx, options, log = () => {}, now = Date.no
       if (!found) return;
       const { agent, size, max } = found;
       event.messages.push({
-        text: `Oathbound context notice: this session holds about ${size} tokens (limit ${max}). If you are nearly done, finish. Otherwise complete only the current item, then stop and reply with a HANDOFF report: done (with evidence), remaining, failed approaches, checks run since the last edit, changed files.`,
+        text: `Oathbound context notice: this session holds about ${size} tokens (limit ${max}). If you are nearly done, finish. Otherwise complete only the current item, then stop. Start your reply with the exact standalone line HANDOFF. List done (with evidence), remaining, failed approaches, checks run since the last edit, and changed files. Then give your usual receipt with STATUS: PARTIAL and the unfinished work in GAPS.`,
         description: 'Oathbound context notice',
         metadata: { source: SOURCE },
       });
@@ -203,8 +205,8 @@ export function createContextRules({ ctx, options, log = () => {}, now = Date.no
 
   async function finish(sessionID) {
     if (!noticed.delete(sessionID)) return;
-    const { last } = measure(await ctx.session.context({ sessionID }));
-    log({ kind: saysHandoff(last) ? 'handoff' : 'notice-finished', session: sessionID });
+    const { handedOff } = measure(await ctx.session.context({ sessionID }));
+    log({ kind: handedOff ? 'handoff' : 'notice-finished', session: sessionID });
   }
 
   function handle(event) {

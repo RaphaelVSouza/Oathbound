@@ -511,15 +511,43 @@ test('each role is denied, and not offered, the tools it cannot use', async () =
 test('only OpenCode role text names the page tool and the VERIFY hand-off', () => {
   const read = (name) => fs.readFileSync(path.join(ROOT, 'claude', 'agents', `${name}.md`), 'utf8');
   const scholar = convertAgent(read('scholar'), 'scholar.md').markdown;
-  assert.match(scholar, /WebFetch is `oathbound_page`/);
-  assert.doesNotMatch(scholar.replace('WebFetch is `oathbound_page`', ''), /WebFetch|`webfetch`/);
+  assert.match(scholar, /`oathbound_page` \(url, find, section\)/);
+  assert.doesNotMatch(scholar, /WebFetch|`webfetch`/);
   assert.match(scholar, /package registry/);
   assert.match(scholar, /Never put project code/);
   const assayer = convertAgent(read('assayer'), 'assayer.md').markdown;
-  assert.match(assayer, /VERIFY: <library> <version>: <question>/);
+  assert.match(assayer, /VERIFY: <library> <version>: <question>` line per distinct API question/);
+  assert.match(assayer, /Omit project code, names, paths, private package names, and credentials/);
   for (const name of ['assayer', 'smith', 'scout']) assert.doesNotMatch(convertAgent(read(name), name).markdown, /WebFetch|webfetch`|oathbound_page/);
-  assert.match(fs.readFileSync(path.join(ROOT, 'skills/oathkeeper/SKILL.opencode.md'), 'utf8'), /VERIFY:.*oathbound-scholar/);
-  assert.doesNotMatch(read('scholar'), /oathbound_page/);
+  const skill = fs.readFileSync(path.join(ROOT, 'skills/oathkeeper/SKILL.opencode.md'), 'utf8');
+  assert.match(skill, /deduplicate `VERIFY:.*Send each related group in one `oathbound-scholar` call/);
+  assert.match(skill, /`VERIFY:` on its own line, followed by numbered lines `Q1 <library> <version>: <question>`/);
+  assert.match(skill, /Check each numbered answer against its cited official source for the requested version.*Keep missing or unsupported answers unconfirmed/);
+  assert.match(scholar, /up to 5 lines for ordinary requests; one numbered line per question for a VERIFY batch/);
+  assert.doesNotMatch(scholar, /the 5-line `ANSWER` limit/);
+  assert.match(scholar, /`Q1: <answer> \[S1\]`.*Cite official evidence for the requested version on every answered line/);
+  assert.match(scholar, /`Qn: Unverified` using its original ID.*`GAPS`.*STATUS: PARTIAL.*STATUS: BLOCKED/);
+  assert.match(scholar, /Never put project code, project names, paths, private package names, credentials or other project details .* in a search, a URL or a citation/);
+  assert.match(read('scholar'), /ANSWER: <direct, up to 5 lines>/);
+  assert.doesNotMatch(read('scholar'), /oathbound_page|VERIFY batch/);
+  assert.doesNotMatch(read('assayer'), /VERIFY: <library>/);
+});
+
+test('the OpenCode scholar has one research order', () => {
+  const source = fs.readFileSync(path.join(ROOT, 'claude', 'agents', 'scholar.md'), 'utf8');
+  const { markdown } = convertAgent(source, 'scholar.md');
+  assert.doesNotMatch(markdown, /## Where to look first|Cheapest first|OpenCode research path/);
+  const order = markdown.slice(markdown.indexOf('## Research order'), markdown.indexOf('| Topic | Entry point |'));
+  const steps = [...order.matchAll(/^(\d)\. (.*)$/gm)].map((match) => match[2]);
+  assert.equal(steps.length, 5);
+  for (const [index, pattern] of [/read its code and types first.*Still cite an official source/, /in the list below/, /package registry/, /llms\.txt/, /use `websearch`/].entries()) {
+    assert.match(steps[index], pattern);
+  }
+  assert.match(order, /Stop at the first step that gives official evidence/);
+  assert.match(markdown, /refuses a page for any reason other than the session limit, fall back to `websearch`/);
+  assert.match(order, /Never open `llms-full\.txt`/);
+  assert.match(order, /Classify sources by what they directly establish/);
+  assert.match(source, /## Where to look first/);
 });
 
 test('a page tool that fails to load or to register costs nothing else', async (t) => {
@@ -837,7 +865,7 @@ test('scholar may not name a network path, which is refused before the file syst
   assert.deepEqual(touched, []);
 });
 
-test('a secret guard that fails to load costs confined roles their file tools and the others grep', async (t) => {
+test('a secret guard that fails to load costs every Oathbound role its file tools', async (t) => {
   const dir = tmp(t);
   for (const file of [...CORE, 'page.js', 'html.js', 'view.js']) fs.copyFileSync(path.join(ROOT, 'opencode', file), path.join(dir, file));
   fs.writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}');
@@ -856,12 +884,10 @@ test('a secret guard that fails to load costs confined roles their file tools an
   assert.equal(transforms, 3);
   assert.ok(errors.some((message) => /secret guard/.test(message)));
   const call = async (tool, agent) => { for (const hook of before) await hook({ tool, agent, input: { path: 'a' } }); };
-  for (const agent of ['oathbound-scholar', 'oathbound-breaker']) {
-    for (const tool of ['read', 'grep', 'glob']) await assert.rejects(call(tool, agent), /cannot be checked/, `${agent} ${tool}`);
+  for (const tool of ['read', 'grep', 'glob']) {
+    for (const agent of Object.keys(ROLES)) await assert.rejects(call(tool, agent), /cannot be checked/, `${agent} ${tool}`);
+    await call(tool, 'build');
   }
-  await assert.rejects(call('grep', 'oathbound-smith'), /cannot be checked/);
-  for (const tool of ['read', 'glob']) await call(tool, 'oathbound-smith');
-  for (const tool of ['read', 'grep']) await call(tool, 'build');
 });
 
 test('TLS verification is required whatever the environment says', async () => {
@@ -1133,23 +1159,21 @@ test('breaker is confined like scholar', async (t) => {
   assert.throws(() => run('read', { path: '.env' }), /can hold secrets/);
 });
 
-test('the other roles get grep checked for secrets only, with the path left as given', async (t) => {
+test('unconfined roles can search outside the project while keeping secret matches out', async (t) => {
   const { createSecretGuard } = await load('secrets.js');
   const { before, project, other } = await boundary(t);
   const guard = createSecretGuard({ agents: ROLES, directory: project });
   for (const agent of ['oathbound-smith', 'oathbound-assayer']) {
-    for (const given of ['src', other, '..', '~/x', 'gpu:/work', '\\\\server\\share\\src', undefined]) {
+    for (const given of ['src', other, '..', undefined]) {
       const input = before('grep', { pattern: 'x', ...(given ? { path: given } : {}) }, agent);
-      assert.deepEqual(input, { pattern: 'x', ...(given ? { path: given } : {}), limit: 5100 });
+      assert.deepEqual(input, { pattern: 'x', path: path.resolve(project, given ?? '.'), limit: 5100 });
     }
-    for (const given of ['.env', '~/.netrc', path.join(other, '.git', 'config'), '.git', '\\\\server\\share\\.env', '//server/share/.git/config', 'gpu:/x/id_rsa']) {
-      assert.throws(() => before('grep', { pattern: 'x', path: given }, agent), /can hold secrets/, given);
+    for (const given of ['~/x', 'gpu:/work']) {
+      for (const tool of ['read', 'grep', 'glob']) assert.throws(() => before(tool, { path: given }, agent), /ordinary local path/);
     }
-    // Reading is left to the user's permissions.
-    for (const tool of ['read', 'glob']) {
-      const input = { path: '.env', pattern: '*' };
-      assert.equal(before(tool, input, agent), input);
-    }
+    assert.equal(before('read', { path: 'skill://appsec-reference/references/example.md' }, agent).path,
+      'skill://appsec-reference/references/example.md');
+    assert.equal(before('read', { path: path.join(other, 'b.txt') }, agent).path, path.join(other, 'b.txt'));
     const match = (file) => ({ entry: { path: file, type: 'file' }, line: 1, text: `MARKER ${file}` });
     const call = { tool: 'grep', input: { pattern: 'M', limit: 1 }, agent, sessionID: 's', messageID: 'm', id: 'c' };
     guard.before(call);
@@ -1162,7 +1186,41 @@ test('the other roles get grep checked for secrets only, with the path left as g
   }
 });
 
-test('grep of an unconfined role never touches the file system for a network path', async (t) => {
+test('the local file guard applies the same secret rules to all generated roles', async (t) => {
+  const { createSecretGuard } = await load('secrets.js');
+  const project = tmp(t);
+  const dir = path.join(ROOT, 'claude', 'agents');
+  const agents = Object.fromEntries(fs.readdirSync(dir).filter((file) => file.endsWith('.md')).map((file) => {
+    const { id, policy } = convertAgent(fs.readFileSync(path.join(dir, file), 'utf8'), file);
+    return [id, policy];
+  }));
+  const privateDir = path.join(project, '.git');
+  fs.mkdirSync(privateDir);
+  fs.writeFileSync(path.join(privateDir, 'fixture.txt'), 'synthetic marker');
+  fs.symlinkSync(privateDir, path.join(project, 'alias'), 'junction');
+  const guard = createSecretGuard({ agents, directory: project });
+  const check = (agent, tool, path) => {
+    const call = { tool, agent, input: { path } };
+    guard.before(call);
+    return call.input.path;
+  };
+  for (const agent of Object.keys(agents)) {
+    for (const tool of ['read', 'grep', 'glob']) {
+      for (const input of ['.git', '.git/fixture.txt', 'alias/fixture.txt', 'alias/absent.txt']) {
+        assert.throws(() => check(agent, tool, input), /can hold secrets/, `${agent} ${tool}: ${input}`);
+      }
+    }
+    for (const tool of ['read', 'grep']) {
+      for (const input of ['.ENV.local', 'credentials.json', 'dev.tfstate', 'tls.key']) {
+        assert.throws(() => check(agent, tool, input), /can hold secrets/, `${agent} ${tool}: ${input}`);
+      }
+      assert.equal(check(agent, tool, '.env.example'), path.join(project, '.env.example'));
+    }
+  }
+  assert.equal(check('build', 'read', '.env'), '.env');
+});
+
+test('network paths are refused before file tools touch the file system', async (t) => {
   const { createSecretGuard } = await load('secrets.js');
   const guard = createSecretGuard({ agents: ROLES, directory: tmp(t) });
   const native = fs.realpathSync.native;
@@ -1172,10 +1230,63 @@ test('grep of an unconfined role never touches the file system for a network pat
   const share = ['\\\\server\\share\\a.txt', '//server/share/a.txt', 'local:\\\\server\\a.txt'];
   for (const given of share) {
     const call = { tool: 'grep', input: { pattern: 'x', path: given }, agent: 'oathbound-smith', sessionID: 's', messageID: 'm', id: 'c' };
-    guard.before(call);
+    for (const tool of ['read', 'grep', 'glob']) {
+      assert.throws(() => guard.before({ ...call, tool }), /network paths are not available/);
+    }
     guard.after({ ...call, status: 'completed', result: { content: '', output: [{ entry: { path: given }, line: 1, text: 'x' }] } });
   }
   assert.deepEqual(touched, []);
+});
+
+test('file tools can use an opened UNC project without reaching other shares', { skip: process.platform !== 'win32' }, async (t) => {
+  const { createSecretGuard } = await load('secrets.js');
+  const directory = '\\\\server\\share\\project';
+  const guard = createSecretGuard({ agents: ROLES, directory });
+  const native = fs.realpathSync.native;
+  t.after(() => { fs.realpathSync.native = native; });
+  const touched = [];
+  fs.realpathSync.native = (target) => { touched.push(target); return target; };
+  for (const agent of Object.keys(ROLES)) {
+    for (const tool of ['read', 'grep', 'glob']) {
+      for (const given of [undefined, 'a.txt', path.join(directory, 'a.txt')]) {
+        const call = { tool, agent, input: { path: given } };
+        guard.before(call);
+        assert.equal(call.input.path, path.resolve(directory, given ?? '.'));
+      }
+      assert.throws(() => guard.before({ tool, agent, input: { path: '..\\other\\a.txt' } }), /network paths/);
+      assert.throws(() => guard.before({ tool, agent, input: { path: '\\\\elsewhere\\share\\a.txt' } }), /network paths/);
+    }
+  }
+  assert.ok(touched.length > 0);
+  assert.ok(touched.every((target) => target === directory || target.startsWith(`${directory}\\`)));
+});
+
+test('unverified real locations are refused or withheld by the file guard', async (t) => {
+  const { createSecretGuard } = await load('secrets.js');
+  const { base, project } = await boundary(t);
+  const guard = createSecretGuard({ agents: ROLES, directory: project });
+  fs.symlinkSync(path.join(base, 'gone'), path.join(project, 'dangling'), 'junction');
+  const native = fs.realpathSync.native;
+  t.after(() => { fs.realpathSync.native = native; });
+  fs.realpathSync.native = (target) => {
+    if (target === path.join(project, 'unverified.txt')) throw Object.assign(new Error('fixture'), { code: 'EPERM' });
+    return native(target);
+  };
+  const call = { tool: 'grep', input: { pattern: 'M' }, agent: 'oathbound-smith', sessionID: 's', messageID: 'm', id: 'c' };
+  const names = ['dangling/a.txt', 'unverified.txt'];
+  for (const name of names) {
+    for (const tool of ['read', 'grep', 'glob']) {
+      assert.throws(() => guard.before({ ...call, tool, input: { ...call.input, path: name } }), /file location could not be checked/);
+    }
+  }
+  guard.before(call);
+  const visible = ['src/a.js', '~notes.txt'];
+  if (process.platform !== 'win32') visible.push('notes:old.txt');
+  const output = [...names, ...visible].map((name) => ({ entry: { path: name }, line: 1, text: `MARKER ${name}` }));
+  const after = { ...call, status: 'completed', result: { output, ...nativeGrep(output, false, undefined, project) } };
+  guard.after(after);
+  assert.deepEqual(after.result.output, output.slice(names.length));
+  assert.doesNotMatch(after.result.content, /dangling|unverified/);
 });
 
 test('the limits kept for grep calls that never finish are bounded', async (t) => {

@@ -100,10 +100,11 @@ Oathbound roles are not offered your MCP tools, apart from the Playwright ones f
 
 ## When the guard cannot run
 
-The native guard checks `shell` and `read` calls. If its binary is missing, crashes, takes over 5 seconds or gives unreadable output:
+The native guard checks `shell` and `read` calls. If its binary is missing, crashes, takes over 5 seconds or gives malformed output:
 
-- **`oathbound-assayer`, `oathbound-sentinel` and `oathbound-witness`:** `shell` is refused, because the guard is what keeps it from changing anything.
-- **Other calls:** they run unchecked. The first one in each session has a warning added to its result.
+- **`shell`:** refused for every Oathbound role. Report the blocker as `SKIP`.
+- **`read`:** still subject to the file guard and OpenCode permissions. The first completed read that missed the native check carries a warning.
+- If the file guard itself cannot start, Oathbound roles cannot use `read`, `grep` or `glob`.
 
 ## Model routes
 
@@ -145,7 +146,7 @@ The plugin writes route warnings with `console.error`. In testing they did not s
 
 ### Every Oathbound role
 
-`grep` never returns matches from the secret files below, and refuses a path that is one. This is needed because OpenCode checks `grep` permission against the search pattern, so a rule that denies `read` of `.env` does not stop `grep` from printing it. Agents that are not Oathbound roles, including the main session, are not covered.
+`read` and `grep` refuse explicit paths to the files below, including local paths that resolve to them through links. `grep` also filters matches from those files because OpenCode checks `grep` permission against the search pattern. `glob` refuses a starting path at or under `.git`; its output can still list file names. Agents that are not Oathbound roles, including the main session, are not covered.
 
 Secret files are recognized by name, ignoring case:
 
@@ -157,17 +158,17 @@ Secret files are recognized by name, ignoring case:
 
 The `example`, `sample` and `template` variants of `.env`, `.dev.vars` and `appsettings` stay readable. Credentials in a file with any other name, including copies of the files above, stay readable too.
 
-For most roles, `read` follows only your own permission rules, and `shell` is not checked for secret files at all.
+Relative file paths start at the folder opened in OpenCode. Use ordinary local paths, or paths inside the UNC folder if you opened one as the project. Home shorthand, machine-address paths and other UNC paths are refused. Most roles can still request absolute local paths outside the project under your OpenCode permission rules. The plugin leaves `skill://` reads for those roles to OpenCode's skill registry.
+
+If the real location cannot be verified, the file guard refuses the call or withholds the search match. Resolving a local link can still contact its target. The guard checks paths, not contents, and does not cover edit or write tools, hard links, links swapped after the check, shell or custom tools.
 
 ### Scholar and breaker
 
 These two roles read untrusted pages, so they are also confined. Their `read`, `grep` and `glob` only reach the folder opened in OpenCode, checked as written and after following links. When that cannot be established, the call is refused.
 
 - Opened in a repository subfolder, files above it (such as a hoisted `node_modules`) are unreachable. If you open a drive root or your home directory, that is the boundary.
-- Also refused: network (UNC) paths, `skill://` and `machine:` addresses, `~` and file patterns that point outward. OpenCode's saved full tool-output files are refused when they lie outside the opened folder.
+- `skill://` reads and file patterns that point outward are also refused. OpenCode's saved full tool-output files are refused when they lie outside the opened folder.
 - Your allow rules, including `external_directory`, do not widen this.
-- `read` of a secret file is refused, and so is `glob` at or under `.git`. A `glob` can still list the names of the other secret files.
-- Hard links inside the project, and a link swapped between the check and the read, are not covered.
 
 Two OpenCode behaviours are outside the plugin's control:
 
@@ -241,19 +242,23 @@ Limits:
 
 Entries are JSON lines in `opencode-agents.jsonl`, in `AGENT_AUDIT_DIR` or `~/.oathbound/state`. When the file would exceed `maxKilobytes` (default 1024), it is renamed to `opencode-agents.jsonl.1`, replacing the previous one. Set the plugin option `"agentLog": false` to turn the log off, or `"agentLog": { "maxKilobytes": 1024 }` to size it.
 
+For a benchmark, set the plugin option `"agentLog": { "approvalEvents": true }` before running the tasks. This records approval requests and replies observed by the server, including those for parent sessions. Records contain the timestamp, event and session IDs, and reply (`once`, `always`, or `reject`) when present. Permission resources and messages are not recorded. Capture is off by default. Use the [usage report](../../tools/README.md#token-usage-usage-reportcjs) to count the events by root session.
+
 Every entry has `time` and `kind`. No prompts, paths or message content are recorded.
 
 | `kind` | Other fields |
 | --- | --- |
 | `alert` | `reason` (`call`, `idle`, `job` or `loop`), `session`, `parent`, `agent` |
 | `loop-refused` | `session`, `agent`, `tool` |
+| `permission-asked` | `session`, `eventID` |
+| `permission-replied` | `session`, `eventID`, `reply` |
 
 ## Subagent context rules
 
 Rules that keep `oathbound-*` subagent contexts small ([ADR-0032](../adr/0032-opencode-subagent-context-rules.md)). They are on by default.
 
-- **Handoff notice:** when a subagent's context reaches its limit, it is told to finish if nearly done, otherwise to complete the current item and reply with a `HANDOFF` report. The notice is advisory, given once and again only after a compaction.
-- **Follow-up after a handoff:** a follow-up to an idle child that answered the notice with `HANDOFF` is refused, whatever its size or cache age, until a compaction. The parent is told to start a fresh subagent with that report.
+- **Handoff notice:** when a subagent's context reaches its limit, it is told to finish if nearly done. Otherwise it completes the current item and replies with `HANDOFF` on the first nonblank line, followed by progress and its partial receipt. The marker is plain text on its own line. The notice is advisory, given once and again only after a compaction.
+- **Follow-up after a handoff:** a follow-up to an idle child whose latest visible response to the live notice starts with that marker is refused, whatever its size or cache age, until a compaction. The parent is told to start a fresh subagent with that report.
 - **Stale follow-up:** a follow-up to an idle child is refused when the child holds more than `staleTokens` and has been idle longer than the cache lifetime. The parent is told to start a fresh subagent.
 - **Continuations:** `oathkeeper` is instructed to allow at most two per task, then ask you. This is instruction text and is not enforced.
 
@@ -289,6 +294,7 @@ Limits:
 
 - The notice depends on OpenCode's experimental `experimental.step` hook. A host that never calls it gives no notice.
 - The numbers are our judgement, to be tuned from the log.
+- Oathbound does not set a model-step cap. Before shipping defaults, compare capped and uncapped task runs with the [usage report](../../tools/README.md#token-usage-usage-reportcjs) and check receipts, edits, required reviews, and planted defects. The token-bearing steps in the report are diagnostic; verify the host cap separately.
 - OpenCode's [warming](https://opencode.ai/docs/warming) does not extend a subagent's cache, because it skips subagent sessions. Set `providerCacheSeconds` to the provider's own cache lifetime even when warming is on.
 - Automatic compaction stays as the safety net.
 - If a follow-up cannot be checked, it goes through.
@@ -299,7 +305,7 @@ The [agent log](#agent-log) also gets these entries from the context rules:
 | --- | --- |
 | `step` | `session`, `agent`, `model`, `size`, `input`, `output`, `reasoning`, `cacheRead`, `cacheWrite` |
 | `notice` | `session`, `agent`, `size`, `limit` |
-| `handoff`, `notice-finished` | `session` (which one depends on whether the final text says `HANDOFF`) |
+| `handoff`, `notice-finished` | `session` (uses the same marker check as follow-up refusal, even without token metadata) |
 | `handoff-refused` | `session`, `parent`, `agent`, `size` |
 | `stale-refused` | `session`, `parent`, `agent`, `size`, `idleSeconds` |
 
@@ -309,7 +315,10 @@ The [agent log](#agent-log) also gets these entries from the context rules:
 - Code Mode (`execute`) is refused for every role. For `oathbound-breaker`, configure the Playwright MCP server with the name `playwright` and `codemode: false`.
 - The workflows in `workflows/` are not packaged.
 - OpenCode 2.7.0 has no standalone `webfetch` tool. `oathbound-scholar` opens pages with the plugin's `oathbound_page` tool instead ([Web pages](#web-pages)).
-- `oathbound-assayer` gets no web search or page tool. It returns `VERIFY` questions about external APIs, and `oathkeeper` sends them to `oathbound-scholar`.
-- `oathbound-scholar` and `oathbound-breaker` can only `read`, `grep` and `glob` inside the opened folder, and cannot read secret files. No role's `grep` shows them ([File access](#file-access)).
-- Oathbound roles are offered only their own tools. Each prompt starts with a note on those tools, and a refused call lists them. MCP tools are offered only as described in [MCP tools](#mcp-tools).
+- Oathkeeper budgets four optional children per task, including replacements, and tracks required verification separately. It allows two same-child follow-up attempts across both budgets. Explicit user, project, host, and cost limits still apply. Review the finished diff once per required role and reuse the reviewer for focused rechecks after fixes.
+- `oathbound-assayer` gets no web search or page tool. Oathkeeper deduplicates its `VERIFY` questions and sends related public API questions in one numbered batch to `oathbound-scholar`. Scholar pairs each answer with official version-specific evidence and lists unverified questions by number.
+- `oathbound-sentinel` has the AppSec snapshot and both audit checklists in its generated prompt, even if you exclude the separate `appsec-reference` skill. For review-required or unlisted IDs, Sentinel keeps supported findings as `[CWE-UNVERIFIED]` with partial coverage until the parent can confirm the mapping from MITRE.
+- `oathbound-scholar` and `oathbound-breaker` can only `read`, `grep` and `glob` inside the opened folder. Every role has the same credential checks for ordinary file paths ([File access](#file-access)).
+- `oathbound-scholar` follows one research order: installed library code, listed documentation sites, the package registry, `llms.txt`, then web search. It stops when it has official evidence.
+- Oathbound roles are offered only their own tools. Each prompt uses OpenCode tool names and starts with a note on those tools, and a refused call lists them. MCP tools are offered only as described in [MCP tools](#mcp-tools).
 - The package does not provide RTK output filtering.

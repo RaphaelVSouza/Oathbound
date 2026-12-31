@@ -23,7 +23,7 @@ On resume, reconcile agent status and compare the current diff with the recorded
 - **Remaining and open:** independent check of C1 and C2; no open questions. **Failed:** global `trim()` broke quoted values.
 - **Approvals:** local edits only; no commit or push. **Load:** `oathkeeper`. **Next:** run `witness` on the snapshot.
 
-The remaining examples show final reports.
+The remaining examples show final reports. For hosts that count all children against one cap, use the single count shown. For OpenCode, list the separate counts under `AGENTS`, for example: `Optional children: 1 of 4; required children: 0; follow-up attempts: 0 of 2`.
 
 ## Completed work
 

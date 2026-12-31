@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const RUNNER_OVERRIDE = /^SKILL\.(claude|agy|codex|opencode)\.md$/;
+// Host guidance read only by the other runners' SKILL overrides. OpenCode has its own override and no such file.
+const OTHER_RUNNER_GUIDANCE = /^references\/(claude|agy|codex)\.md$/;
 const DEFAULT_SOURCE_ROOT = path.resolve(__dirname, '..');
 
 function* selectSkillFiles(skillDir, runner, files) {
@@ -17,6 +19,7 @@ function* selectSkillFiles(skillDir, runner, files) {
     }
     if (RUNNER_OVERRIDE.test(rel)) continue;
     if (runner !== 'codex' && rel === 'agents/openai.yaml') continue;
+    if (runner === 'opencode' && OTHER_RUNNER_GUIDANCE.test(rel)) continue;
     if (hasOverride && rel === 'SKILL.md') continue;
     yield { rel, full };
   }

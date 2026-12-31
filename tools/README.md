@@ -126,10 +126,16 @@ The default is 25 runs.
 Summarizes token use from the local OpenCode database: totals, share per role and model, the share spent in main-session steps above 100K context, and calls refused to Oathbound roles. It opens the database read-only, reads only the session tables and prints no titles or content. The weighted figure uses fixed ratios to compare token types; it is not a price.
 
 ```sh
-node tools/usage-report.cjs [--days <n>] [--db <opencode.db>] [--json]
+node tools/usage-report.cjs [--days <n>] [--db <opencode.db>] [--per-task] [--root <id>] [--approval-log <path>] [--json]
 ```
 
-`--days` counts only steps and calls made in that window, including those of older sessions. Run it before and after a change to compare. Different tasks cost differently, so this does not show by itself that a change helped.
+`--per-task` lists raw counts for each root session and its descendants. `--root <id>` selects one root and implies `--per-task`. JSON always includes `tasks`; a `null` root groups data whose ancestry could not be resolved. Use a fresh root session for each benchmark task. `--days` limits observations to the window, even for older roots, and may cut off part of a task. Inline tool parts use their parent assistant message's timestamp.
+
+- Assistant and compaction step counts include only records with token metadata. The report sums input, cache reads, cache writes, output and reasoning as `reportedTokens`. JSON's `outputTokens` excludes reasoning; the existing `output` and weighted figures still include it.
+- Skill counts distinguish prompt attachments, completed `skill` tool loads, and separate activation records. A tool load can follow a user's text instruction. An activation record carries no origin, so the report does not infer automatic versus user-directed intent from it.
+- With [opt-in capture](../docs/opencode/README.md#agent-log), pass `opencode-agents.jsonl` as `--approval-log` after the benchmark stops writing to the log. The report checks that file and its `.1` rotation, deduplicates by event ID, and counts observed requests and replies separately. Missing history, capture gaps, and rotation can undercount; zero observed is not proof that no request occurred. Without a log, approval counts are `null`.
+
+For a reproducible fixture baseline, run `node --test test/usage-report.test.cjs`. The three-session `root` reports 151,188 tokens, two assistant steps, one compaction step, one approval request, and one `once` reply. This is an accounting check. For a live before/after baseline, use one fresh root per run with comparable tasks, models, repository state and cache conditions, and report each root without `--days`.
 
 ## Plugin Packages (`build-plugin.cjs`)
 

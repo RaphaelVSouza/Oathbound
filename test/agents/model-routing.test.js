@@ -164,6 +164,26 @@ test('oathkeeper keeps dependent work in the main session and preserves review g
   }
 });
 
+test('OpenCode accounts for required verification separately and reuses completed reviews', () => {
+  const content = read('skills/oathkeeper/SKILL.opencode.md');
+  const budget = section(content, '## Delegation budget');
+  assert.match(budget, /Default optional CAP: four children started per task across all rounds, including replacements/);
+  assert.match(budget, /required verification separately.*Reserve those calls even when the optional CAP is exhausted/);
+  assert.match(budget, /A follow-up reuses a child slot.*at most two same-child follow-up attempts per task across both budgets/);
+  assert.match(budget, /`HANDOFF`.*remaining scope in the original budget.*one required replacement per verification assignment/);
+  assert.match(budget, /Explicit user, project, and host limits always apply.*if required verification is still blocked, report it in `PENDING`/);
+  const verification = section(content, '## Approvals and verification');
+  assert.match(verification, /Present a plan and wait for explicit approval.*work beyond the applicable budget/);
+  for (const role of ['assayer', 'sentinel', 'breaker', 'witness']) assert.ok(verification.includes("`" + role + "`"), role);
+  assert.match(verification, /`sentinel` for changes touching user input, authentication, authorization, secrets, SQL, shell, deserialization, uploads, networking, dependency manifests or lockfiles, or CI workflows/);
+  assert.match(verification, /if the user permits it, since the audit sends the dependency list to the registry/);
+  assert.match(verification, /one Assayer pass and one Sentinel pass per finished change.*Never review an unchanged diff again.*reuse the reviewer.*focused recheck/);
+  assert.match(content, /A finding tagged \[handoff:sentinel\].*regardless of the other review triggers/);
+  assert.match(content, /report optional slots used, required children started, and follow-up attempts separately/);
+  assert.match(workflow, /\*\*CAP\*\* Planned counts and limits under the active delegation policy/);
+  assert.match(read('skills/oathkeeper/references/report-examples.md'), /For OpenCode.*Optional children: 1 of 4; required children: 0; follow-up attempts: 0 of 2/);
+});
+
 test('workflow reference preserves request-reading and handoff rules', () => {
   const reading = section(workflow, '### Reading requests');
   assert.match(reading, /two plausible readings[\s\S]*ask one short question first/);
@@ -312,18 +332,24 @@ test('receipt renderer replaces stale rules across runners and is idempotent', t
     ...contract,
     status: 'STATUS: UPDATED',
     receiptGate: contract.receiptGate + ' Verify the revision.',
+    openCodeOutcomes: contract.openCodeOutcomes + ' Check the outcomes.',
   };
   const changes = renderReceiptContracts(root, rules);
-  assert.equal(changes.length, roles.length * 3 + 4);
+  assert.equal(changes.length, roles.length * 3 + 5);
 
   const fixture = path.join(root, '.scratch', 'receipt-contract-' + randomUUID());
   fs.mkdirSync(fixture, { recursive: true });
   t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
   for (const { file, output } of changes) {
     const original = fs.readFileSync(path.join(root, file), 'utf8');
-    const expected = roles.some(role => file.endsWith('/' + role + '.md') || file.endsWith('/' + role + '.toml'))
+    let expected = roles.some(role => file.endsWith('/' + role + '.md') || file.endsWith('/' + role + '.toml'))
       ? original.replace(contract.status, rules.status)
       : original.replace(contract.receiptGate, rules.receiptGate);
+    if (file.endsWith('/SKILL.opencode.md')) {
+      assert.match(original, /Keep failed outcomes unresolved and skipped outcomes unverified in PENDING, even when STATUS is DONE\./);
+      assert.match(original, /denied before execution as SKIP, blocked\./);
+      expected = expected.replace(contract.openCodeOutcomes, rules.openCodeOutcomes);
+    }
     assert.notEqual(output, original, file);
     assert.equal(output, expected, file);
     const destination = path.join(fixture, file);

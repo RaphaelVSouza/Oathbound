@@ -45,8 +45,8 @@ function shellDirectory(workdir, directory) {
 /**
  * Builds the handler for `ctx.tool.hook("execute.before")`. Calls from other agents pass through.
  * Rejects (which blocks the tool call) when the agent's tool allowlist or the native guard denies, and when the guard
- * could not check a `shell` call of a role whose policy has `failClosed`. Any other unchecked call goes ahead and is
- * passed to `notice.hold` (see `createGuardNotice`).
+ * could not check a `shell` call. A read unchecked by the native guard is passed to `notice.hold`
+ * (see `createGuardNotice`).
  */
 export function createToolGuard({ agents, binary, directory, notice, guard = runGuard, env = process.env, warn = console.error }) {
   const guardEnv = { ...env, AGENT_AUDIT_DIR: env.AGENT_AUDIT_DIR || join(homedir(), '.oathbound', 'state') };
@@ -72,7 +72,7 @@ export function createToolGuard({ agents, binary, directory, notice, guard = run
     if (result.warning) warn(result.warning);
     if (result.deny) throw new Error(result.deny);
     if (!result.warning) return;
-    if (policy.failClosed && tool === 'shell') {
+    if (tool === 'shell') {
       throw new Error(`${result.warning} ${event.agent} may not run unchecked shell commands, so the call was refused. Do not retry; report this blocker.`);
     }
     notice?.hold(event, result.warning);
@@ -282,11 +282,9 @@ export default {
   async setup(ctx) {
     const policy = JSON.parse(readFileSync(join(root, 'policy.json'), 'utf8'));
     const agents = addExtraTools(policy.agents, ctx.options?.tools, console.error);
-    const idsWith = (flag) => Object.keys(agents).filter((id) => agents[id][flag]).join(', ');
     const binary = join(root, 'native', 'bin', policy.binary);
     if (!existsSync(binary)) {
-      const refused = idsWith('failClosed');
-      console.error(`Oathbound guard binary missing: ${binary}. ${refused ? `Shell calls of ${refused} are refused. Other shell` : 'Shell'} and read calls of Oathbound agents run unchecked.`);
+      console.error(`Oathbound guard binary missing: ${binary}. Oathbound shell calls are refused. Reads proceed without the native checks if the file guard is active.`);
     }
 
     const disposers = [];
@@ -307,11 +305,12 @@ export default {
       await ctx.tool.hook('execute.before', observeGuard(secrets.before));
       await ctx.tool.hook('execute.after', secrets.after);
     } catch (error) {
-      console.error(`Oathbound: the secret guard could not be set up (${error?.message ?? error}). Oathbound agents cannot grep, and these cannot read or glob either: ${idsWith('confined') || 'none'}.`);
+      console.error(`Oathbound: the secret guard could not be set up (${error?.message ?? error}). Oathbound agents cannot read, grep or glob.`);
       await ctx.tool.hook('execute.before', observeGuard((event) => {
         if (!Object.hasOwn(agents, event.agent)) return;
-        const lost = agents[event.agent].confined ? ['read', 'grep', 'glob'] : ['grep'];
-        if (lost.includes(event.tool)) throw new Error(`Oathbound: file access cannot be checked, so this role has no ${lost.join(', ')}. Do not retry.`);
+        if (['read', 'grep', 'glob'].includes(event.tool)) {
+          throw new Error('Oathbound: file access cannot be checked, so the call was refused. Do not retry; report this blocker.');
+        }
       }));
     }
     const notice = createGuardNotice();
@@ -455,8 +454,9 @@ export default {
     }
 
     let log;
-    const openLog = () => log ??= import('./agent-log.js').then(({ openAgentLog }) => {
-      const write = openAgentLog(ctx.options);
+    let rawLog;
+    const openRawLog = () => rawLog ??= import('./agent-log.js').then(({ openAgentLog }) => openAgentLog(ctx.options));
+    const openLog = () => log ??= openRawLog().then((write) => {
       return (entry) => {
         write(entry);
         recordDesktop?.(entry);
@@ -464,6 +464,14 @@ export default {
     });
     await setupMonitor(ctx, disposers, openLog);
     await setupContextRules(ctx, disposers, openLog);
+    if (ctx.options?.agentLog?.approvalEvents === true) {
+      try {
+        const { followApprovals } = await import('./agent-log.js');
+        disposers.push(followApprovals(ctx, await openRawLog()));
+      } catch {
+        console.error('Oathbound: approval event collection could not be set up.');
+      }
+    }
 
     try {
       const router = ctx.options?.routes === undefined ? null : createRouter({ routes: ctx.options.routes });

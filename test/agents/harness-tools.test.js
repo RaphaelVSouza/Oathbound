@@ -260,10 +260,12 @@ test('OpenCode prompts describe exactly the tools of the role', () => {
     const expected = policy.tools.map(tool => (tool.startsWith('playwright_browser_') ? 'playwright_browser_*' : tool));
     assert.deepEqual([...new Set(named)].sort(), [...new Set(expected)].sort(), `${file}: host note`);
 
-    const unexplained = codeWords(body).filter(word =>
-      CLAUDE_REGISTRY_TOOLS.has(word) && !new RegExp(`\\b${word}\\b`).test(note));
-    assert.deepEqual(unexplained, [], `${file}: Claude tool names without an OpenCode counterpart`);
-    assert.doesNotMatch(body, /Grep -n/, `${file}: OpenCode grep has no -n option`);
+    assert.deepEqual(codeWords(body.replaceAll('`Read-only.', '`')).filter(word => CLAUDE_REGISTRY_TOOLS.has(word)), [], `${file}: Claude tool names`);
+    // Outside code spans, "Read" and "Write" are also ordinary words, so only the unambiguous uses are checked.
+    assert.doesNotMatch(body, /Claude Code names|\bBash\b|\bRead calls\b|First Read \.|Grep -n|`browser_|oathbound:create-|the hook filters/, `${file}: Claude wording`);
+    if (file !== 'scholar.md') assert.doesNotMatch(markdown, /Claude/, file);
+    assert.doesNotMatch(markdown, /claude-code-guide/, file);
+    assert.equal(convertAgent(content, file).markdown, markdown, `${file}: conversion is reproducible`);
     // The roles the native guard limits, and no others, are told about the limit up front.
     const limited = ['assayer.md', 'scout.md', 'sentinel.md', 'witness.md'].includes(file);
     assert.equal(note.includes('a limit of at most 150 lines'), limited, `${file}: read limit note`);

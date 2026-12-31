@@ -8,13 +8,13 @@ Documentation, prompts and diagnostics use English. Existing file paths, command
 
 - **Stage:** alpha / incomplete, with prototypes under calibration (version in [VERSION](VERSION) and history in [CHANGELOG.md](CHANGELOG.md)).
 - **Stack:** native TypeScript and JavaScript on **Node.js 24+** (native type stripping, no build step and no external dependencies; CI runs Node.js 26.13.1 and Rust 1.100.0).
-- **Supported targets:** **Claude Code** (`claude`), **Antigravity CLI** (`agy`) and **Codex CLI** (plugin, agents and optional hooks).
+- **Supported targets:** **Claude Code** (`claude`), **Antigravity CLI** (`agy`), **Codex CLI** (plugin, agents and optional hooks) and, as an experimental plugin, **OpenCode** (`opencode`).
 
 ---
 
 ## What the Project Does
 
-1. **Governance Rules:** `oathkeeper` applies the shared workflow as an explicitly invoked skill in the native Claude Code, Antigravity CLI, or Codex session. Each project defines its local exceptions.
+1. **Governance Rules:** `oathkeeper` applies the shared workflow as an explicitly invoked skill in the native Claude Code, Antigravity CLI, Codex, or OpenCode session. Each project defines its local exceptions.
 2. **Specialized Subagents:** `oathkeeper` coordinates eight subagents. `scout` maps code, `scholar` researches sources, `scribe` maintains docs, `smith` implements changes, `assayer` reviews diffs, `sentinel` audits security, `breaker` tests browser journeys, and `witness` independently runs agreed acceptance checks. [Witness decision and contract](docs/adr/0021-independent-acceptance-verification.md)
 
    ![Icons for Scout, Scholar, Scribe, Smith, Assayer, Sentinel, Breaker, and Witness](assets/readme-agents.svg)
@@ -40,13 +40,14 @@ In Claude Code, install from the marketplace with `/plugin install oathbound --m
 
 If you already use the marketplace, update it and reload the plugin through the `/plugin` panel. If you use the release package, generate or extract the new version into another directory and point Claude to it.
 
-Invoke the [`oathkeeper`](skills/oathkeeper/SKILL.md) skill in a normal native session (`claude`, `agy`, or `codex`):
+Invoke the [`oathkeeper`](skills/oathkeeper/SKILL.md) skill in a normal native session (`claude`, `agy`, `codex`, or `opencode`):
 
 | Harness | Invocation |
 | --- | --- |
 | Claude Code | `/oathbound:oathkeeper` with the plugin or `/oathkeeper` with a standalone install |
 | Antigravity CLI | `/oathkeeper` in the interactive prompt |
 | Codex CLI or IDE extension | Type `$` and select **Oathkeeper orchestrator** from the Oathbound plugin |
+| OpenCode | Ask to use the `oathkeeper` skill, after [installing the plugin](#3-opencode-plugin) |
 
 Send the invocation with your task, or send it by itself to activate the workflow for later tasks in the same session. Ask Oathkeeper to stop to end the workflow. The skill uses the current session's permissions and delegates when the host exposes the tools and roles. For Codex delegation, install the role TOMLs separately as described below. Re-invoke the skill after resuming or compacting a session if activation is unclear.
 
@@ -54,7 +55,7 @@ Oathkeeper presents approval plans and final reports in Markdown. Refer to repor
 
 For multi-step work, Oathkeeper tracks milestones with the host's checklist tool when available or uses a short Markdown checklist.
 
-The default cap is four agents started per task across all rounds, including replacements. Following up with an existing agent uses no additional slot. The report includes requested work that remains blocked and what is needed to resume it.
+The default cap is four agents started per task across all rounds, including replacements. Following up with an existing agent uses no additional slot. In OpenCode the cap covers optional agents, and [required verification is counted separately](docs/opencode/README.md#differences-from-claude-code). The report includes requested work that remains blocked and what is needed to resume it.
 
 For substantial changes, Oathkeeper anchors reviews to a shared snapshot, verifies findings before fixing them, and rechecks affected findings after the fix. For work spanning phases or a handoff, it records a short checkpoint in the existing plan or in chat.
 
@@ -72,11 +73,12 @@ Source manifests are separate for each harness: [Claude Code](.claude-plugin/plu
 ```sh
 node tools/build-plugin.cjs claude dist/claude
 node tools/build-plugin.cjs agy dist/agy
+node tools/build-plugin.cjs opencode dist/opencode
 claude plugin validate dist/claude
 agy plugin validate dist/agy
 ```
 
-Create `dist/` before generating packages. The generator requires new destinations. The Claude and agy packages contain the skills and eight specialist agent files. The Codex package contains the skills in `plugins/oathbound/`, and its eight agent TOMLs ship under `setup/agents/`. The Claude package includes per-agent guards and bundles the native hook as `native/bin/oathbound-hook` (`.exe` when the source binary is a `.exe`). Build the hook first with `cargo build --locked --release --manifest-path native/oathbound-hook/Cargo.toml`, or set `OATHBOUND_NATIVE_BIN`. The Claude build fails when no binary is found. Packages from `agy` and `codex` do not bundle it. See [tools/README.md](tools/README.md) for the lookup order.
+Create `dist/` before generating packages. The generator requires new destinations. The Claude and agy packages contain the skills and eight specialist agent files. The Codex package contains the skills in `plugins/oathbound/`, and its eight agent TOMLs ship under `setup/agents/`. The OpenCode package contains the server plugin, the Desktop panel, eight agents converted from the Claude sources, the skills and the native hook. The Claude package includes per-agent guards and bundles the native hook as `native/bin/oathbound-hook` (`.exe` when the source binary is a `.exe`). Build the hook first with `cargo build --locked --release --manifest-path native/oathbound-hook/Cargo.toml`, or set `OATHBOUND_NATIVE_BIN`. The Claude and OpenCode builds fail when no binary is found. Packages from `agy` and `codex` do not bundle it. See [tools/README.md](tools/README.md) for the lookup order.
 
 Releases publish one Claude package per target, `oathbound-claude-<version>-<platform>-<arch>.tar.gz` (`linux-x64`, `win32-x64`, `darwin-arm64`), each with the hook for its own OS. Pick the one that matches your system. `oathbound-agy-<version>.tar.gz` and `oathbound-codex-<version>.tar.gz` carry no binary. Verify downloads with `sha256sum -c SHA256SUMS`.
 
@@ -104,7 +106,19 @@ Review and trust definitions with `/hooks`. The Bash guard applies to the entire
 Run authorized actions blocked by the guard in an external terminal.
 [Codex plugin ADR](docs/adr/0005-codex-plugin.md)
 
-### 3. Project and Environment Installer (`install.ts`)
+### 3. OpenCode Plugin
+
+Experimental, for OpenCode 2.7.0. Releases do not include an OpenCode package, so install from a clone of this repository. Build the native hook, preview the changes, then install:
+
+```sh
+cargo build --locked --release --manifest-path native/oathbound-hook/Cargo.toml
+node tools/install.ts --runner opencode --global --dry-run
+node tools/install.ts --runner opencode --global
+```
+
+Use `--project <dir>` instead of `--global` to install in one project, `--upgrade` to update and `--uninstall` to remove. The installer keeps files you edited. See [OpenCode plugin usage](docs/opencode/README.md) for models, permissions and limits.
+
+### 4. Project and Environment Installer (`install.ts`)
 
 When migrating old manifests, the installer preserves divergent files and displays the diff for review. Automatic cleanup requires a source record in the current manifest.
 
@@ -120,7 +134,7 @@ node tools/install.ts [options]
 **Supported options:**
 - `--global`: Installs agents and skills in `~/.claude/` and `~/.gemini/config/`. The manifest and scripts used by Claude agent guards live in `~/.oathbound/`.
 - `--project <dir>`: Installs into a specific directory, generating `.claude/`, `.agents/`, `.oathbound/manifest.json`, `.agents/skills.json` and `_disabled/`.
-- `--runner all|claude|agy|codex`: Selects the runner. `all` includes Claude Code and Antigravity CLI. With `--global`, the `codex` runner installs agents, the profile, `oathbound-hook` under `~/.codex/hooks/` and merges `~/.codex/hooks.json`.
+- `--runner all|claude|agy|codex|opencode`: Selects the runner. `all` includes Claude Code and Antigravity CLI. `opencode` installs only when named. With `--global`, the `codex` runner installs agents, the profile, `oathbound-hook` under `~/.codex/hooks/` and merges `~/.codex/hooks.json`.
 - `--upgrade`: Updates an existing installation, displaying the change diff.
 - `--audit-docs`: Installs documentation audit configuration (projects only).
 - `--no-dedupe-skills`: Disables automatic skill deduplication.
@@ -147,7 +161,7 @@ Antigravity named models require invocation support; `agy models` only confirms
 session availability. Unsupported settings retain permitted defaults or become
 pending work. This policy does not guarantee model compliance or cost savings.
 
-### 4. Updating Global Installations
+### 5. Updating Global Installations
 
 From the updated repository root, run one command. It rebuilds the native hook, builds and reinstalls the Claude, agy and Codex plugins, upgrades global configs and hooks, and prunes old versions:
 
@@ -155,7 +169,7 @@ From the updated repository root, run one command. It rebuilds the native hook, 
 node tools/upgrade-global.ts --build-hook
 ```
 
-Options: `--runner claude|agy|codex|all` limits the CLIs, `--no-prune` keeps old versions, and `--home <dir>` targets another home directory. Omit `--build-hook` to reuse an existing hook binary.
+Options: `--runner claude|agy|codex|all` limits the CLIs, `--no-prune` keeps old versions, and `--home <dir>` targets another home directory. Omit `--build-hook` to reuse an existing hook binary. OpenCode is not included: run `node tools/install.ts --runner opencode --global --upgrade`.
 
 To upgrade only configs and hooks, without rebuilding plugins, run `node tools/install.ts --global --runner all --upgrade`.
 

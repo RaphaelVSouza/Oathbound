@@ -4,9 +4,9 @@ import { appendText, BoundedMap, callKey } from './shared.js';
 /**
  * Runs `oathbound-hook plugin-agent-guard` with a Claude-shaped PreToolUse payload.
  *
- * Failure behaviour matches a Claude Code command hook: only an explicit deny (or exit code 2)
- * blocks. A missing binary, any other exit code, a timeout or unreadable output lets the call
- * proceed and is reported in `warning`.
+ * The native hook signals allow with empty stdout and deny with a PreToolUse response or exit 2.
+ * A missing binary, other exit code, timeout or malformed output is unchecked and reported in
+ * `warning`. The caller decides whether an unchecked operation can proceed.
  *
  * @param {string} binary Path to the native hook.
  * @param {object} payload Hook stdin JSON.
@@ -15,12 +15,12 @@ import { appendText, BoundedMap, callKey } from './shared.js';
  */
 export function runGuard(binary, payload, { timeoutMs = 5000, env = process.env, args = ['plugin-agent-guard'] } = {}) {
   return new Promise((resolve) => {
-    const failOpen = (detail) => resolve({ deny: null, warning: `Oathbound guard did not run (${detail}); the tool call was not checked.` });
+    const unchecked = (detail) => resolve({ deny: null, warning: `Oathbound guard did not run (${detail}); the tool call was not checked.` });
     let child;
     try {
       child = spawn(binary, args, { env, windowsHide: true, timeout: timeoutMs });
     } catch (error) {
-      failOpen(error.message);
+      unchecked(error.message);
       return;
     }
     let stdout = '';
@@ -28,17 +28,20 @@ export function runGuard(binary, payload, { timeoutMs = 5000, env = process.env,
     child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
     child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
     child.stdin.on('error', () => {});
-    child.on('error', (error) => failOpen(error.message));
+    child.on('error', (error) => unchecked(error.message));
     child.on('close', (code, signal) => {
       if (code === 2) return resolve({ deny: stderr.trim() || 'Oathbound guard blocked this request.', warning: null });
-      if (code !== 0) return failOpen(signal ? `signal ${signal}` : `exit code ${code}`);
+      if (code !== 0) return unchecked(signal ? `signal ${signal}` : `exit code ${code}`);
       if (stdout.trim() === '') return resolve({ deny: null, warning: null });
       try {
-        const output = JSON.parse(stdout).hookSpecificOutput;
-        const denied = output?.permissionDecision === 'deny';
-        resolve({ deny: denied ? (output.permissionDecisionReason || 'Oathbound guard blocked this request.') : null, warning: null });
+        const output = JSON.parse(stdout)?.hookSpecificOutput;
+        if (output?.hookEventName !== 'PreToolUse' || output.permissionDecision !== 'deny') {
+          return unchecked('unexpected output');
+        }
+        const reason = output.permissionDecisionReason;
+        resolve({ deny: typeof reason === 'string' && reason.trim() ? reason : 'Oathbound guard blocked this request.', warning: null });
       } catch {
-        failOpen('unreadable output');
+        unchecked('unreadable output');
       }
     });
     child.stdin.end(JSON.stringify(payload));

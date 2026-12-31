@@ -18,7 +18,7 @@ Use this approval plan format.
 
 1. **Role** — Tier, model, effort, bounded assignment, reason, and parallel or dependent execution.
 
-**CAP** Total planned and limit.
+**CAP** Planned counts and limits under the active delegation policy.
 
 **OUT OF PLAN** Exclusions and reasons.
 
@@ -44,10 +44,12 @@ Skip what adds no value. A location question needs only `scout`. Research needs 
 
 ### Review triggers
 
+<!-- portable-policy -->
 - `assayer`: risk or size warrants an independent diff review, or project rules require one. Review small scopes directly when allowed.
 - `sentinel`: the diff touches user input, authentication, authorization, secrets, SQL, shell, deserialization, uploads, networking, dependency manifests or lockfiles, or CI workflows. For dependency changes, the main session supplies advisory audit output if the user permits it, since the audit sends the dependency list to the registry.
 - `breaker`: the change alters the web interface. Verify affected browser flows.
 - `witness`: independent acceptance verification is requested, required, or warranted for high-risk work with agreed checks. Count it toward the existing cap.
+<!-- /portable-policy -->
 
 Run checks once a diff exists. If a required role is unavailable, perform authorized checks you can run and report remaining gaps in `PENDING`.
 
@@ -61,9 +63,15 @@ In a folder without a Git repository, record each file's path and content hash b
 
 Give reviewers the same snapshot (base and head, or scoped diff and relevant new files), owned paths, and acceptance criteria. Recheck the snapshot after changes. Choose review perspectives that fit the diff.
 
+<!-- portable-policy -->
 Review a finished change, not each step toward it: at most one pass each of `assayer` and `sentinel`, when their review triggers apply. Do not review an unchanged diff again. After fixes, recheck only the affected findings and what the fix changed. A new increment or a substantial rewrite is a new change and gets its own review.
+<!-- /portable-policy -->
 
-Merge same-cause findings. Verify consequential or disputed claims against source or observed checks. Send verified findings and evidence to the implementer for a scoped fix. Recheck the affected findings against the updated diff and run final integration checks in the main session. Reuse reviewers within cap and retry limits. Carry unresolved required checks or findings into PENDING.
+Merge same-cause findings. Verify consequential or disputed claims against source or observed checks. Send verified findings and evidence to the implementer for a scoped fix. Recheck the affected findings against the updated diff and run final integration checks in the main session. Carry unresolved required checks or findings into PENDING.
+
+<!-- portable-policy -->
+Reuse reviewers within cap and retry limits.
+<!-- /portable-policy -->
 
 ### Test review in the daily workflow
 
@@ -87,9 +95,11 @@ Deliver it in chat by default. Write a file only when the user asks for one or a
 
 ### Approval proportional to scope
 
+<!-- portable-policy -->
 `CAP` defaults to four and counts every agent started for the task across all rounds, including replacements. Following up with an existing agent uses no additional slot. Respect lower host, project, or user limits.
 
 Check mandatory approval before deciding to proceed autonomously. Present a plan and wait for explicit approval on unresolved architecture, contract, data, auth, infrastructure, cost, or dependency decisions that change the approach, broad cross-module work with high rework cost, and work beyond `CAP`. Honor additional host and project gates. Drop optional discovery or documentation delegation before asking to raise the cap. Preserve required reviews.
+<!-- /portable-policy -->
 
 If no mandatory approval applies, proceed without waiting for plan OK on scoped work, read-only research or verification, and required post-diff checks. Stay within scope and budget. Recheck gates if the approach changes, limits would be exceeded, or an unrequested external effect is added.
 
@@ -146,7 +156,7 @@ Write rendered Markdown with actual results and blank lines before lists.
 
 Summarize completed work in one to three lines.
 
-**AGENTS** Count used of the cap.
+**AGENTS** Report counts under the active delegation policy.
 
 - **A01** `agent` — Outcome. **Routing result** with observed model and effort (or `unverified`), plus fallback reason or `none`.
 

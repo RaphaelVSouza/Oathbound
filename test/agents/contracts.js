@@ -87,12 +87,12 @@ function reviewSentinel(text) {
 
   const total = body.pop();
 
-  const headerRe = /^\S.*:\d+: (CRITICAL|HIGH|MEDIUM|LOW) \[CWE-(\d+)\] \[(CONFIRMED|LIKELY|POSSIBLE)\][ \t]*$/;
+  const headerRe = /^\S.*:\d+: (CRITICAL|HIGH|MEDIUM|LOW) \[CWE-(\d+|UNVERIFIED)\] \[(CONFIRMED|LIKELY|POSSIBLE)\][ \t]*$/;
   let i = 0;
   const counts = new Map();
   while (i < body.length) {
     const hdr = body[i].match(headerRe);
-    if (!hdr || hdr[2] === '285') return false;
+    if (!hdr || hdr[2] === '285' || (hdr[2] === 'UNVERIFIED' && status !== 'PARTIAL')) return false;
     counts.set(hdr[1], (counts.get(hdr[1]) ?? 0) + 1);
     i++;
     const req = ['CONDITION:', 'IMPACT:', 'FIX:', 'EVIDENCE:'];

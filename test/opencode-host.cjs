@@ -108,7 +108,8 @@ async function pluginSetup(t) {
     await settle();
     cleanup();
     // The page tool follows events too; each rule that is on adds one subscription.
-    assert.equal(subscriptions.length, 1 + (options.monitor !== false) + (options.contextRules !== false));
+    const approvals = options.agentLog?.approvalEvents === true;
+    assert.equal(subscriptions.length, 1 + (options.monitor !== false) + (options.contextRules !== false) + approvals);
     assert.equal(subscriptions.filter((signal) => !signal?.aborted).length, 0);
     return hooks.sort();
   };
