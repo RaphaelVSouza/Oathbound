@@ -121,42 +121,55 @@ function content(cards, showFinished, compact, renderCard, toggleFinished) {
     : ui.row({ w: 'full', align: 'start', gap: 12, wrap: true }, lanes);
 }
 
-const quotaStatuses = new Map([
-  ['loading', 'Loading'], ['ok', 'Current'], ['stale', 'Stale'], ['unavailable', 'Unavailable'],
-]);
-
 function quotaLabel(value) {
   if (typeof value !== 'string') return '';
   return value.slice(0, 120).replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').trim();
 }
 
-function quotaSource(source) {
-  const label = quotaLabel(source?.label);
-  const status = quotaStatuses.get(source?.status);
-  if (!label || !status || !Array.isArray(source.windows)) throw new Error();
-  const lines = [];
-  if (source.status !== 'ok' && source.status !== 'stale') return { label, status, lines };
+function quotaAmount(amount) {
+  const { decimal, unit } = amount ?? {};
+  if (typeof decimal !== 'string' || decimal.length > 64 || !/^-?\d+(?:\.\d+)?$/.test(decimal)) throw new Error();
+  const kind = unit?.kind;
+  const name = quotaLabel(kind === 'currency' ? unit.code : kind === 'count' ? unit.unit : unit?.symbol);
+  if (!['currency', 'count', 'custom'].includes(kind) || !name) throw new Error();
+  return `${decimal} ${name}${kind === 'count' && decimal !== '1' ? 's' : ''}`;
+}
 
-  for (const window of source.windows) {
-    const name = quotaLabel(window?.name);
-    const used = window?.usedPercent;
-    if (!name || !Number.isFinite(used) || used < 0 || used > 100) throw new Error();
-    const reset = activityTime(window.resetsAt);
-    if (window.resetsAt !== null && !reset) throw new Error();
-    lines.push(`${name}: ${used}% used${window.limited === true ? ' · Limit reached' : ''}${reset ? ` · Resets ${reset}` : ''}`);
+function quotaValue(row) {
+  const { percentRemaining: remaining } = row;
+  if (remaining !== undefined) {
+    if (!Number.isFinite(remaining)) throw new Error();
+    const used = Math.round(Math.min(100, Math.max(0, 100 - remaining)) * 100) / 100;
+    return `${used}% used${remaining <= 0 ? ' · Limit reached' : ''}`;
   }
-  if (source.balances !== undefined) {
-    if (!Array.isArray(source.balances)) throw new Error();
-    for (const balance of source.balances) {
-      const { currency, total } = balance ?? {};
-      if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)
-        || typeof total !== 'string' || total.length > 64 || !/^-?\d+(?:\.\d+)?$/.test(total)) throw new Error();
-      lines.push(`Balance: ${total} ${currency}`);
+  const text = quotaLabel(row.text);
+  if (text) return text;
+  if (row.amount !== undefined) return quotaAmount(row.amount);
+  if (typeof row.flag !== 'boolean') throw new Error();
+  return row.flag ? 'Yes' : 'No';
+}
+
+function quotaProvider(provider) {
+  const label = quotaLabel(provider?.label);
+  if (!label || !Array.isArray(provider.rows)) throw new Error();
+  const lines = provider.rows.map((row) => {
+    const name = quotaLabel(row?.label);
+    if (!name) throw new Error();
+    const account = quotaLabel(row.account);
+    let reset = '';
+    if (row.resetsAt !== undefined) {
+      reset = typeof row.resetsAt === 'string' ? activityTime(Date.parse(row.resetsAt)) : '';
+      if (!reset) throw new Error();
     }
-  }
-  if (source.available === false) lines.push('Balance does not cover API calls.');
-  if (source.refreshing === true) lines.push('Companion is updating this source.');
-  if (!lines.length) lines.push('No usage or balance reported.');
+    return `${account ? `${account} · ` : ''}${name}: ${quotaValue(row)}${reset ? ` · Resets ${reset}` : ''}`;
+  });
+  // A failed refresh keeps the last good rows.
+  let status = 'Unavailable';
+  if (lines.length) status = provider.error ? 'Stale' : 'Current';
+  else if (!provider.error && provider.refreshing === true) status = 'Loading';
+  else if (!provider.error && provider.okAtMs !== undefined) status = 'Current';
+  if (!lines.length && status === 'Current') lines.push('No usage or balance reported.');
+  if (provider.refreshing === true) lines.push('opencode-quota is updating this provider.');
   return { label, status, lines };
 }
 
@@ -171,19 +184,20 @@ function createQuotaSection(Server, Servers, changed) {
     error = undefined;
     task.spawn(async () => {
       try {
-        const res = await Server.RpcAsync('quota', 'get', {}, { server: 'local', timeout: 10 });
+        // `snapshot` answers from the plugin's cache; `refresh` is the method that forces provider requests.
+        const res = await Server.RpcAsync('slkiser.opencode-quota', 'snapshot', {}, { server: 'local', timeout: 10 });
         if (!res.ok) throw new Error();
         try {
-          const result = res.json?.output?.sources;
+          const result = res.json?.output?.snapshot?.providers;
           if (!Array.isArray(result)) throw new Error();
-          sources = result.map(quotaSource);
+          sources = result.map(quotaProvider);
         } catch {
           sources = undefined;
-          error = 'Quota returned an invalid snapshot. Check the companion version and reload.';
+          error = 'Quota returned an invalid snapshot. Check the opencode-quota version and reload.';
         }
       } catch {
         sources = undefined;
-        error = 'Quota is unavailable. Enable the optional oathbound-quota plugin on the local server and reload.';
+        error = 'Quota is unavailable. Enable the optional opencode-quota plugin on the local server and reload.';
       } finally {
         pending = false;
         changed.Fire();
@@ -199,7 +213,7 @@ function createQuotaSection(Server, Servers, changed) {
     render() {
       return ui.col({ key: 'provider-quota', w: 'full', gap: 6 }, [
         ui.text('Provider quota', { weight: 'semibold' }),
-        muted('Cached data from oathbound-quota may describe a different account than the model uses. Quota does not affect routing.'),
+        muted('Cached data from opencode-quota may describe a different account than the model uses. Quota does not affect routing.'),
         ui.button({ text: 'Reload quota', size: 'small', disabled: pending, onPress: reload }),
         ...(pending ? [muted('Loading quota…')] : []),
         ...(error ? [muted(error)] : []),

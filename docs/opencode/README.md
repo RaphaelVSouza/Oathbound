@@ -77,9 +77,9 @@ An invalid model reference is reported with `console.error` and ignored; that ag
 
 ## Provider quota
 
-**Settings > Oathbound > Provider quota** shows cached usage, reset times and account balances when the optional `oathbound-quota` server plugin is enabled on the same local OpenCode server. Install and configure the companion separately.
+**Settings > Oathbound > Provider quota** shows cached usage, reset times and account balances when the optional `opencode-quota` server plugin (RPC `slkiser.opencode-quota`) is enabled on the same local OpenCode server. Install and configure the plugin separately.
 
-**Reload quota** rereads the cache without requesting a provider refresh. The companion manages its own refresh schedule. The display marks stale and unavailable sources. Quota may describe a different account than the selected model uses and does not affect model settings or Auto routing. See [ADR-0038](../adr/0038-opencode-desktop-provider-quota.md).
+**Reload quota** rereads the last snapshot without forcing a provider refresh. The plugin manages its own schedule, and answering a read may start a background refresh of providers that are due. Reload again to see the result. The display marks stale and unavailable providers and names the account on each row that has one. Quota may describe a different account than the selected model uses and does not affect model settings or Auto routing. See [ADR-0038](../adr/0038-opencode-desktop-provider-quota.md).
 
 ## MCP tools
 

@@ -335,7 +335,7 @@ test('Desktop Settings saves a model variant and can return the agent to Auto', 
     settings: [{ agent, model: null }],
     catalog: [{ id: 'mock/current', name: 'Current', variants: ['high'] }],
   }, requests[0]);
-  assert.match(JSON.stringify(page.render(view)), /Enable the optional oathbound-quota plugin/);
+  assert.match(JSON.stringify(page.render(view)), /Enable the optional opencode-quota plugin/);
   const selects = () => findNodes(page.render(view), ({ options }) => Array.isArray(options));
   const save = () => findButtons(page.render(view), 'Save')[0];
   assert.equal(selects()[0].options[0].label, 'Auto');
@@ -345,14 +345,14 @@ test('Desktop Settings saves a model variant and can return the agent to Auto', 
   selects()[1].onChange({ value: 'high' });
   findButtons(page.render(view), 'Reload quota')[0].onPress();
   const quotaReload = requests.at(-1);
-  assert.equal(quotaReload.args[0], 'quota');
+  assert.equal(quotaReload.args[0], 'slkiser.opencode-quota');
   assert.equal(save().disabled, false);
   save().onPress();
   assert.equal(requests.at(-1).args[2].model, 'mock/current#high');
   quotaReload.resolve({ ok: false });
   await settle();
   assert.equal(selects()[1].value, 'high');
-  assert.match(JSON.stringify(page.render(view)), /Enable the optional oathbound-quota plugin/);
+  assert.match(JSON.stringify(page.render(view)), /Enable the optional opencode-quota plugin/);
   requests.at(-1).resolve({ ok: false });
   await settle();
   assert.equal(save().disabled, false);
@@ -413,26 +413,36 @@ test('Desktop reads local provider quota without requesting a provider refresh',
   assert.equal(reload().disabled, true);
   reload().onPress();
   assert.equal(requests.length, 2);
-  const request = JSON.stringify(['quota', 'get', {}, { server: 'local', timeout: 10 }]);
+  const request = JSON.stringify(['slkiser.opencode-quota', 'snapshot', {}, { server: 'local', timeout: 10 }]);
   assert.equal(JSON.stringify(requests[1].args), request);
   requests[0].resolve({ ok: true, json: { output: { settings: [], catalog: [] } } });
-  const respond = async (sources) => {
-    requests.at(-1).resolve({ ok: true, json: { output: { sources } } });
+  const respond = async (providers) => {
+    requests.at(-1).resolve({ ok: true, json: { output: { snapshot: { version: 6, providers } } } });
     await settle();
   };
+  const provider = (label, rows, extra = {}) => ({ providerId: 'p', label, rows, refreshing: false, ...extra });
+  const usd = (decimal) => ({ decimal, unit: { kind: 'currency', code: 'USD' } });
   await respond([
-    { id: 'claude', label: 'Claude Work', status: 'stale', error: 'Private provider error',
-      windows: [{ name: 'Weekly', usedPercent: 100, limited: true, resetsAt: Date.UTC(2026, 11, 30, 13, 45) }] },
-    { id: 'codex', label: 'Codex\u202e', status: 'ok', windows: [{ name: '5h', usedPercent: 0, resetsAt: null }] },
-    { id: 'deepseek', label: 'DeepSeek', status: 'ok', windows: [], available: false,
-      balances: [{ currency: 'USD', total: '-1.5000', granted: '0', toppedUp: '-1.5000' }] },
-    { id: 'go', label: 'OpenCode Go', status: 'loading', windows: [] },
-    { id: 'gemini', label: 'Gemini', status: 'unavailable', windows: [] },
+    provider('Claude', [
+      { label: 'Weekly', account: 'work', percentRemaining: -5, resetsAt: '2026-12-30T10:45:00-03:00' },
+      { label: 'Weekly', account: 'home', percentRemaining: 57.3 },
+    ], { error: { code: 'network', detail: 'Private provider error' } }),
+    provider('Codex\u202e', [
+      { label: '5h', percentRemaining: 120 },
+      { label: 'Resets', amount: { decimal: '2', unit: { kind: 'count', unit: 'unit' } } },
+      { label: 'Codex credits', text: 'Unlimited credits' },
+    ], { okAtMs: 1, refreshing: true }),
+    provider('DeepSeek', [{ label: 'Balance', amount: usd('-1.5000') }, { label: 'Available', flag: false }]),
+    provider('OpenCode Go', [], { refreshing: true }),
+    provider('Gemini', [], { error: { code: 'login_expired' }, okAtMs: 1 }),
+    provider('Copilot', [], { okAtMs: 1 }),
+    provider('Ollama', []),
   ]);
-  assert.match(text(), /Claude Work · Stale.*Weekly: 100% used · Limit reached · Resets 2026-12-30 13:45:00 UTC/);
-  assert.match(text(), /Codex · Current.*5h: 0% used/);
-  assert.match(text(), /Balance: -1\.5000 USD.*Balance does not cover API calls/);
-  assert.match(text(), /OpenCode Go · Loading.*Gemini · Unavailable/);
+  assert.match(text(), /Claude · Stale.*work · Weekly: 100% used · Limit reached · Resets 2026-12-30 13:45:00 UTC/);
+  assert.match(text(), /home · Weekly: 42\.7% used"/);
+  assert.match(text(), /Codex · Current.*5h: 0% used.*Resets: 2 units.*Codex credits: Unlimited credits.*updating this provider/);
+  assert.match(text(), /DeepSeek · Current.*Balance: -1\.5000 USD.*Available: No/);
+  assert.match(text(), /OpenCode Go · Loading.*Gemini · Unavailable.*Copilot · Current.*No usage or balance.*Ollama · Unavailable/);
   assert.doesNotMatch(text(), /Private provider error/);
   assert.equal(requests.length, 2);
   assert.equal(delayed.length, 0);
@@ -446,12 +456,14 @@ test('Desktop reads local provider quota without requesting a provider refresh',
   reload().onPress();
   assert.equal(JSON.stringify(requests[2].args), request);
   for (const malformed of [
-    { windows: [null] },
-    { windows: [{ name: 'Weekly', usedPercent: 10, resetsAt: '2026-12-30' }] },
-    { windows: [{ name: 'Weekly', usedPercent: 101, resetsAt: null }] },
-    { balances: [{ currency: 'USD', total: 'unreadable' }] },
+    { rows: null },
+    { rows: [null] },
+    { rows: [{ label: 'Weekly' }] },
+    { rows: [{ label: 'Weekly', percentRemaining: '10' }] },
+    { rows: [{ label: 'Weekly', percentRemaining: 10, resetsAt: 'soon' }] },
+    { rows: [{ label: 'Balance', amount: usd('unreadable') }] },
   ]) {
-    await respond([{ label: 'Invalid provider', status: 'ok', windows: [], error: 'Private payload', ...malformed }]);
+    await respond([provider('Invalid provider', [], { error: { code: 'internal', detail: 'Private payload' }, ...malformed })]);
     const requestCount = requests.length;
     assert.match(text(), /Quota returned an invalid snapshot/);
     assert.doesNotMatch(text(), /Claude Work|Invalid provider|Private payload/);

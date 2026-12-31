@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+## [0.50.0-alpha.117] - 2026-12-30
+
+- **Breaking:** **Settings > Oathbound > Provider quota** in OpenCode Desktop now reads the `opencode-quota` plugin (RPC `slkiser.opencode-quota`) instead of `oathbound-quota`, with no fallback. Enable `opencode-quota` on the local server ([usage](docs/opencode/README.md#provider-quota)).
 - Redraws the agent icons in a solid style: `scout`, `sentinel` and `witness` in the README, and those three plus `scholar`, `scribe` and `assayer` in OpenCode Desktop.
 
 ## [0.50.0-alpha.116] - 2026-12-30
